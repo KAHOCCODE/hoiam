@@ -1,6 +1,6 @@
-# Hồi Âm Đam Mỹ V06.1.29
+# Hồi Âm Đam Mỹ V06.1.30
 
-Phiên bản V06.1.29 cố định ảnh bìa ở cột trái trên máy tính và cho phần thông tin bên phải cuộn độc lập. Trên điện thoại, modal dùng một vùng cuộn duy nhất trong khi nút đóng luôn nằm yên. Bản này cũng chuyển các trường hợp website không có ảnh hoặc từ chối đọc tự động thành kết quả rà soát bình thường, tránh hàng loạt lỗi 404/422 màu đỏ trong Console. Không cần thay đổi SQL.
+Phiên bản V06.1.30 làm rõ toàn bộ phản hồi khi người dùng gửi dữ liệu trong modal, đặc biệt với truyện đã tồn tại: hệ thống cho biết tên, trạng thái và có thể mở ngay truyện cũ. Tìm kiếm kho truyện nay hỗ trợ tiếng Việt không dấu, lỗi gõ nhẹ, từ khóa rời, ID và toàn bộ hoặc một phần đường dẫn nguồn. Không cần thay đổi SQL.
 
 ## Thống kê truy cập
 
