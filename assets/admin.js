@@ -40,14 +40,18 @@ async function request(path, options = {}) {
   return payload;
 }
 
+function adminAlertTarget() {
+  return document.querySelector('dialog[open]') || document.body;
+}
+
 function toast(message, icon = 'success') {
   if (!window.Swal) return window.alert(message);
-  return Swal.fire({ toast: true, position: 'top-end', icon, title: message, timer: 3000, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'cosmic-swal' } });
+  return Swal.fire({ target: adminAlertTarget(), toast: true, position: 'top-end', icon, title: message, timer: 3000, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'cosmic-swal' } });
 }
 
 async function confirmAction(title, text, confirmText = 'Xác nhận', icon = 'warning') {
   if (!window.Swal) return window.confirm(`${title}\n${text}`);
-  const result = await Swal.fire({ title, text, icon, showCancelButton: true, confirmButtonText: confirmText, cancelButtonText: 'Hủy', reverseButtons: true, customClass: { popup: 'cosmic-swal' } });
+  const result = await Swal.fire({ target: adminAlertTarget(), title, text, icon, showCancelButton: true, confirmButtonText: confirmText, cancelButtonText: 'Hủy', reverseButtons: true, customClass: { popup: 'cosmic-swal' } });
   return result.isConfirmed;
 }
 

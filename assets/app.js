@@ -139,9 +139,14 @@ async function api(path, options = {}) {
   return payload;
 }
 
+function activeAlertTarget() {
+  return document.querySelector('dialog.modal[open]') || document.body;
+}
+
 function notify(message, tone = 'success') {
   if (window.Swal) {
     return window.Swal.fire({
+      target: activeAlertTarget(),
       toast: true,
       position: 'top-end',
       icon: tone === 'danger' ? 'error' : tone,
@@ -492,22 +497,114 @@ function renderAiring() {
   }));
 }
 
+function normalizeSearchText(value) {
+  let text = String(value || '').trim();
+  try { text = decodeURIComponent(text); } catch { /* giữ nguyên chuỗi chưa mã hóa */ }
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLocaleLowerCase('vi')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function limitedEditDistance(left, right, limit) {
+  if (left === right) return 0;
+  if (Math.abs(left.length - right.length) > limit) return limit + 1;
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row += 1) {
+    const current = [row];
+    let rowMinimum = current[0];
+    for (let column = 1; column <= right.length; column += 1) {
+      const cost = left[row - 1] === right[column - 1] ? 0 : 1;
+      current[column] = Math.min(
+        current[column - 1] + 1,
+        previous[column] + 1,
+        previous[column - 1] + cost
+      );
+      rowMinimum = Math.min(rowMinimum, current[column]);
+    }
+    if (rowMinimum > limit) return limit + 1;
+    previous = current;
+  }
+  return previous[right.length];
+}
+
+function searchTokenScore(queryToken, storyToken) {
+  if (queryToken === storyToken) return 1;
+  const shortest = Math.min(queryToken.length, storyToken.length);
+  if (shortest >= 2 && (storyToken.startsWith(queryToken) || queryToken.startsWith(storyToken))) return .9;
+  if (queryToken.length >= 3 && storyToken.includes(queryToken)) return .82;
+
+  const longest = Math.max(queryToken.length, storyToken.length);
+  const limit = longest >= 9 ? 3 : longest >= 5 ? 2 : 1;
+  const distance = limitedEditDistance(queryToken, storyToken, limit);
+  if (distance <= limit) return Math.max(.58, 1 - (distance / longest));
+  if (queryToken.length >= 2 && storyToken.length >= 2 && queryToken[0] === storyToken[0]) return .38;
+  return 0;
+}
+
+function storySearchScore(story, rawQuery) {
+  if (!rawQuery) return 1;
+  const rawNeedle = String(rawQuery).trim().toLocaleLowerCase('vi');
+  const rawHaystack = `${story.title} ${story.note} ${story.linkstory} ${sourceDomain(story)} ${story.version} ${story.id}`
+    .toLocaleLowerCase('vi');
+  if (rawHaystack.includes(rawNeedle)) return 2;
+
+  const query = normalizeSearchText(rawQuery);
+  const haystack = normalizeSearchText(rawHaystack);
+  if (!query) return 1;
+  if (haystack.includes(query)) return 1.9;
+
+  const queryTokens = query.split(' ').filter(Boolean);
+  const storyTokens = [...new Set(haystack.split(' ').filter(Boolean))];
+  let matched = 0;
+  let scoreTotal = 0;
+  let weightTotal = 0;
+
+  queryTokens.forEach((queryToken) => {
+    const weight = Math.min(Math.max(queryToken.length, 2), 8);
+    let best = 0;
+    storyTokens.forEach((storyToken) => { best = Math.max(best, searchTokenScore(queryToken, storyToken)); });
+    if (best >= .35) matched += 1;
+    scoreTotal += best * weight;
+    weightTotal += weight;
+  });
+
+  const score = weightTotal ? scoreTotal / weightTotal : 0;
+  if (matched === queryTokens.length && score >= .58) return score;
+  if (queryTokens.length >= 3 && matched >= queryTokens.length - 1 && score >= .62) return score * .9;
+  return 0;
+}
+
 function libraryStories() {
-  const query = ($('#searchInput')?.value || '').trim().toLocaleLowerCase('vi');
+  const query = ($('#searchInput')?.value || '').trim();
   const version = $('#versionFilter')?.value || 'all';
   const source = $('#sourceFilter')?.value || 'all';
   const sort = $('#sortSelect')?.value || 'votes-desc';
   const recent = recentStoryIds();
+  const searchScores = new Map();
   const list = state.stories.filter((story) => {
     if (state.libraryView === 'selected') return story.status === 'đã chọn';
     if (state.libraryView === 'voted') return story.status === 'đề xuất' && Boolean(storageGet(`hoiam_vote_${story.id}`));
     if (state.libraryView === 'recent') return recent.includes(story.id);
     return story.status === 'đề xuất';
   })
-    .filter((story) => !query || `${story.title} ${story.note}`.toLocaleLowerCase('vi').includes(query))
+    .filter((story) => {
+      const score = storySearchScore(story, query);
+      searchScores.set(story.id, score);
+      return score > 0;
+    })
     .filter((story) => version === 'all' || story.version === version)
     .filter((story) => source === 'all' || sourceDomain(story) === source);
   list.sort((a, b) => {
+    if (query) {
+      const relevance = (searchScores.get(b.id) || 0) - (searchScores.get(a.id) || 0);
+      if (Math.abs(relevance) > .001) return relevance;
+    }
     if (state.libraryView === 'recent') return recent.indexOf(a.id) - recent.indexOf(b.id);
     if (sort === 'votes-asc') return a.votes - b.votes;
     if (sort === 'newest') return new Date(b.createdAt) - new Date(a.createdAt);
@@ -553,6 +650,7 @@ function renderLibrary() {
   const sourceStories = state.libraryView === 'selected' ? state.stories.filter((story) => story.status === 'đã chọn') : state.libraryView === 'recent' ? state.stories.filter((story) => recentStoryIds().includes(story.id)) : state.stories.filter((story) => story.status === 'đề xuất');
   renderSourceOptions(sourceStories);
   const list = libraryStories();
+  const activeQuery = ($('#searchInput')?.value || '').trim();
   const proposedCount = state.stories.filter((story) => story.status === 'đề xuất').length;
   const selectedCount = state.stories.filter((story) => story.status === 'đã chọn').length;
   const votedCount = state.stories.filter((story) => story.status === 'đề xuất' && Boolean(storageGet(`hoiam_vote_${story.id}`))).length;
@@ -576,7 +674,11 @@ function renderLibrary() {
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-selected', String(active));
   });
-  host.replaceChildren(...(list.length ? list.slice(0, state.visibleLimit).map(storyCard) : [empty(viewCopy[2], viewCopy[3])]));
+  const emptyTitle = activeQuery ? 'Chưa thấy truyện phù hợp' : viewCopy[2];
+  const emptyMessage = activeQuery
+    ? 'Thử tên ngắn hơn, bỏ bớt từ hoặc dán đường dẫn nguồn. Bạn cũng có thể kiểm tra các nhóm truyện khác.'
+    : viewCopy[3];
+  host.replaceChildren(...(list.length ? list.slice(0, state.visibleLimit).map(storyCard) : [empty(emptyTitle, emptyMessage)]));
   const more = $('#loadMoreButton');
   if (more) more.hidden = list.length <= state.visibleLimit;
   renderActiveFilters(); saveLibraryPreferences();
@@ -1230,15 +1332,89 @@ async function submitReplacement(event) {
   } catch (error) { notify(error.message, 'danger'); }
 }
 
+function setSuggestionBusy(form, button, busy) {
+  form.setAttribute('aria-busy', String(busy));
+  button.disabled = busy;
+  const symbol = icon(busy ? 'spinner' : 'paper-plane');
+  if (busy) symbol.classList.add('fa-spin');
+  button.replaceChildren(symbol, document.createTextNode(busy ? ' Đang kiểm tra…' : ' Gửi đề xuất'));
+}
+
+async function revealExistingSuggestion(duplicate, form) {
+  closeDialog($('#suggestionDialog'));
+  form.reset();
+
+  let story = state.stories.find((item) => item.id === Number(duplicate.id));
+  if (!story) {
+    await loadStories();
+    story = state.stories.find((item) => item.id === Number(duplicate.id));
+  }
+  if (!story) {
+    notify('Truyện đã có trong hệ thống nhưng hiện chưa được công khai.', 'info');
+    return;
+  }
+
+  if (['đề xuất', 'đã chọn'].includes(story.status)) {
+    state.libraryView = story.status === 'đã chọn' ? 'selected' : 'proposed';
+    state.visibleLimit = 12;
+    const search = $('#searchInput'); if (search) search.value = '';
+    renderLibrary();
+    $('#library')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  }
+  window.setTimeout(() => showStory(story.id), 180);
+}
+
+async function showSuggestionConflict(error, form) {
+  const duplicate = error.payload?.story;
+  if (!duplicate || error.payload?.code !== 'STORY_EXISTS' || !window.Swal) {
+    return notify(error.message, 'danger');
+  }
+
+  const canOpen = Boolean(Number(duplicate.id) && duplicate.visible !== false && !duplicate.deleted);
+  const copy = element('div', 'suggestion-conflict-copy');
+  copy.append(
+    element('strong', '', duplicate.title || 'Truyện đã gửi trước đó'),
+    element('p', '', duplicate.deleted
+      ? 'Truyện đang ở thùng rác. Admin có thể kiểm tra và khôi phục trong trang quản trị.'
+      : `Trạng thái hiện tại: ${statusLabel(normalizeStatus(duplicate.status))}.`)
+  );
+  if (canOpen) copy.append(element('small', '', 'Bạn có thể mở truyện đã có để xem thông tin hoặc vote.'));
+
+  const result = await window.Swal.fire({
+    target: activeAlertTarget(),
+    icon: 'info',
+    title: 'Truyện này đã có rồi',
+    html: copy,
+    showCancelButton: canOpen,
+    confirmButtonText: canOpen ? 'Xem truyện này' : 'Đã hiểu',
+    cancelButtonText: 'Ở lại form',
+    reverseButtons: true,
+    allowOutsideClick: false,
+    customClass: { popup: 'cosmic-swal suggestion-conflict-swal' },
+  });
+  if (result.isConfirmed && canOpen) await revealExistingSuggestion(duplicate, form);
+}
+
+let suggestionSubmitting = false;
+
 async function submitSuggestion(event) {
   event.preventDefault(); const form = event.currentTarget;
   if (!form.checkValidity()) return form.reportValidity();
-  const button = $('#submitSuggestionButton'); button.disabled = true;
+  if (suggestionSubmitting) return notify('Đề xuất đang được kiểm tra, bạn chờ một chút nhé.', 'info');
+  const button = $('#submitSuggestionButton');
+  suggestionSubmitting = true; setSuggestionBusy(form, button, true);
   try {
     await api('/api/suggestions', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))) });
     form.reset(); closeDialog($('#suggestionDialog')); notify('Đã gửi đề xuất. Cảm ơn bạn!', 'success'); await loadStories();
-  } catch (error) { notify(error.message, 'danger'); }
-  finally { button.disabled = false; }
+  } catch (error) {
+    if (error.status === 409) await showSuggestionConflict(error, form);
+    else notify(error.message, 'danger');
+  } finally {
+    suggestionSubmitting = false; setSuggestionBusy(form, button, false);
+  }
 }
 
 function aboutLinkPresentation(item) {

@@ -402,6 +402,11 @@ img { max-width: 100%; display: block; }
 .cosmic-swal .swal2-confirm,.cosmic-swal .swal2-cancel { min-height: 42px; padding: 0 17px; border-radius: 10px !important; font-size: .76rem; }
 .cosmic-swal .swal2-confirm { background: linear-gradient(135deg,#388da7,#6653c6) !important; }
 .cosmic-swal .swal2-cancel { background: #272c3e !important; }
+.suggestion-conflict-swal { border-color: rgba(93,205,225,.32) !important; }
+.suggestion-conflict-copy { display: grid; gap: 7px; text-align: left; }
+.suggestion-conflict-copy strong { color: #f7fbff; font-size: .9rem; line-height: 1.45; }
+.suggestion-conflict-copy p { margin: 0; color: #b4bfcc; line-height: 1.6; }
+.suggestion-conflict-copy small { padding: 9px 11px; border: 1px solid rgba(93,205,225,.16); border-radius: 10px; color: #9edee9; background: rgba(48,137,157,.09); line-height: 1.5; }
 .bank-app-swal { width: min(650px,calc(100% - 24px)) !important; }
 .bank-app-choice { border-radius: 11px; background: #171c2d; }
 .bank-app-choice:hover,.bank-app-choice.recent { border-color: #47768a; background: #1a2936; }

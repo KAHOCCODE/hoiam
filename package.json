@@ -12,6 +12,6 @@
     "sweetalert2": "^11.22.4"
   },
   "scripts": {
-    "check": "node scripts/check-project.js && node scripts/check-api-router.js && node scripts/check-vote-compat.js && node scripts/check-legacy-admin.js"
+    "check": "node scripts/check-project.js && node scripts/check-api-router.js && node scripts/check-public-search.js && node scripts/check-vote-compat.js && node scripts/check-legacy-admin.js"
   }
 }

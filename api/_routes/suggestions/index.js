@@ -70,11 +70,32 @@ module.exports = async (req, res) => {
     }
 
     const existed = await supabase(
-      `${table}?linkstory=eq.${encodeURIComponent(linkstory)}&select=id&limit=1`
+      `${table}?linkstory=eq.${encodeURIComponent(linkstory)}` +
+      '&select=id,title,status,visible,deletedat,linkstory&limit=1'
     );
 
     if (Array.isArray(existed) && existed.length) {
-      return json(res, 409, { error: 'Truyện này đã có trong kho đề xuất.' });
+      const duplicate = existed[0];
+      const deleted = Boolean(duplicate.deletedat);
+      const status = safeText(duplicate.status, { max: 80 }) || 'đề xuất';
+      const message = deleted
+        ? 'Truyện này đã được gửi trước đó và hiện đang ở thùng rác.'
+        : status === 'đề xuất'
+          ? 'Truyện này đã có trong kho đề xuất. Bạn có thể mở truyện để xem hoặc vote.'
+          : `Truyện này đã có trong hệ thống với trạng thái “${status}”.`;
+
+      return json(res, 409, {
+        error: message,
+        code: 'STORY_EXISTS',
+        story: {
+          id: Number(duplicate.id),
+          title: safeText(duplicate.title, { max: 220 }),
+          status,
+          visible: duplicate.visible !== false,
+          deleted,
+          linkstory: safeUrl(duplicate.linkstory),
+        },
+      });
     }
 
     const inserted = await insertSuggestion({

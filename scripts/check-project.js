@@ -83,6 +83,7 @@ const coverImageApi = fs.readFileSync(path.join(root, 'api/_routes/admin/cover-i
 const settingsLib = fs.readFileSync(path.join(root, 'api/_routes/_lib/settings.js'), 'utf8');
 const publicStoriesApi = fs.readFileSync(path.join(root, 'api/_routes/stories/index.js'), 'utf8');
 const publicSettingsApi = fs.readFileSync(path.join(root, 'api/_routes/settings/index.js'), 'utf8');
+const suggestionsApi = fs.readFileSync(path.join(root, 'api/_routes/suggestions/index.js'), 'utf8');
 const apiUtils = fs.readFileSync(path.join(root, 'api/_routes/_lib/utils.js'), 'utf8');
 const vercelConfigText = fs.readFileSync(path.join(root, 'vercel.json'), 'utf8');
 const migrationSql = fs.readFileSync(path.join(root, 'supabase.sql'), 'utf8');
@@ -241,6 +242,11 @@ assert.match(appJs, /const dialogReturnFocus = new WeakMap\(\)/, 'Modals need to
 assert.match(appJs, /addEventListener\('cancel'/, 'Native dialog cancellation needs controlled cleanup');
 assert.match(appJs, /restoreDialogFocus\(dialog\)/, 'Closing a modal needs to restore keyboard focus');
 assert.match(appJs, /function directSourceLink\(/, 'Story cards need a reusable direct source action');
+assert.match(appJs, /function activeAlertTarget\(/, 'Public feedback must render above native dialogs');
+assert.match(appJs, /target:\s*activeAlertTarget\(\)/, 'Public alerts need the active dialog as their target');
+assert.match(appJs, /function showSuggestionConflict\(/, 'Duplicate suggestions need a dedicated explanation');
+assert.match(suggestionsApi, /code:\s*'STORY_EXISTS'/, 'Duplicate suggestions need a machine-readable response code');
+assert.match(suggestionsApi, /title,status,visible,deletedat,linkstory/, 'Duplicate suggestions need enough context for a useful response');
 assert.match(appJs, /link\.target = '_blank'/, 'Direct source actions need to open separately');
 assert.match(appJs, /function setMobileMenu\(open\)/, 'Mobile menu needs one consistent state controller');
 assert.match(appJs, /window\.addEventListener\('scroll', requestSync/, 'Section navigation needs to follow scrolling');
@@ -256,6 +262,7 @@ assert.match(adminJs, /Khôi phục truyện/, 'Trash needs an explicit restore 
 assert.match(adminJs, /request\('\/admin\/bootstrap'\)/, 'Admin startup must use one bootstrap request');
 assert.match(adminJs, /window\.innerWidth <= 1024/, 'Admin navigation must switch to a drawer on tablets');
 assert.match(adminJs, /restoreDialogFocus\(dialog\)/, 'Admin dialogs need to restore keyboard focus');
+assert.match(adminJs, /function adminAlertTarget\(/, 'Admin feedback must render above native dialogs');
 assert.match(adminJs, /const imagePreviews = \[/, 'Admin must initialize image URL previews');
 assert.match(adminJs, /function scanMissingStoryCovers\(/, 'Admin must scan every story still missing a cover');
 assert.match(adminJs, /Promise\.all\(Array\.from\(\{ length: Math\.min\(3, queue\.length\) \}, worker\)\)/, 'Cover scanning must use bounded concurrency');
