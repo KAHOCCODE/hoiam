@@ -511,6 +511,33 @@ function normalizeSearchText(value) {
     .replace(/\s+/g, ' ');
 }
 
+function canonicalSearchUrl(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    url.hash = '';
+    url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+    [...url.searchParams.keys()].forEach((key) => {
+      const mobileView = key.toLowerCase() === 'm' && url.searchParams.get(key) === '1';
+      if (/^(?:utm_.+|fbclid|gclid|si)$/i.test(key) || mobileView) url.searchParams.delete(key);
+    });
+    url.searchParams.sort();
+    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
+    return `${url.host.toLowerCase()}${url.pathname}${url.search}`;
+  } catch { return ''; }
+}
+
+function looksLikeUrlSearch(value) {
+  const text = String(value || '').trim();
+  return /^(?:https?:\/\/|www\.)/i.test(text) || /(?:\.[a-z]{2,}\/|\/truyen\/)/i.test(text);
+}
+
+function normalizedUrlFragment(value) {
+  let text = String(value || '').trim();
+  try { text = decodeURIComponent(text); } catch { /* giữ nguyên chuỗi */ }
+  return text.toLocaleLowerCase('vi').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\s+/g, '');
+}
+
 function limitedEditDistance(left, right, limit) {
   if (left === right) return 0;
   if (Math.abs(left.length - right.length) > limit) return limit + 1;
@@ -536,32 +563,43 @@ function limitedEditDistance(left, right, limit) {
 function searchTokenScore(queryToken, storyToken) {
   if (queryToken === storyToken) return 1;
   const shortest = Math.min(queryToken.length, storyToken.length);
-  if (shortest >= 2 && (storyToken.startsWith(queryToken) || queryToken.startsWith(storyToken))) return .9;
+  if (shortest >= 3 && (storyToken.startsWith(queryToken) || queryToken.startsWith(storyToken))) return .9;
   if (queryToken.length >= 3 && storyToken.includes(queryToken)) return .82;
 
   const longest = Math.max(queryToken.length, storyToken.length);
-  const limit = longest >= 9 ? 3 : longest >= 5 ? 2 : 1;
+  const sameStart = queryToken[0] === storyToken[0];
+  const limit = longest >= 9 ? 3 : longest >= 5 ? 2 : (sameStart && shortest >= 2 ? 2 : 1);
   const distance = limitedEditDistance(queryToken, storyToken, limit);
-  if (distance <= limit) return Math.max(.58, 1 - (distance / longest));
-  if (queryToken.length >= 2 && storyToken.length >= 2 && queryToken[0] === storyToken[0]) return .38;
+  if (distance <= limit && (sameStart || distance === 1)) return Math.max(.55, 1 - (distance / longest));
   return 0;
 }
 
 function storySearchScore(story, rawQuery) {
   if (!rawQuery) return 1;
-  const rawNeedle = String(rawQuery).trim().toLocaleLowerCase('vi');
-  const rawHaystack = `${story.title} ${story.note} ${story.linkstory} ${sourceDomain(story)} ${story.version} ${story.id}`
-    .toLocaleLowerCase('vi');
-  if (rawHaystack.includes(rawNeedle)) return 2;
+  const rawNeedle = String(rawQuery).trim();
+
+  if (looksLikeUrlSearch(rawNeedle)) {
+    const exactQuery = canonicalSearchUrl(rawNeedle);
+    const exactStory = canonicalSearchUrl(story.linkstory);
+    if (exactQuery) return exactQuery === exactStory ? 4 : 0;
+    const fragment = normalizedUrlFragment(rawNeedle);
+    return fragment.length >= 4 && normalizedUrlFragment(story.linkstory).includes(fragment) ? 3.5 : 0;
+  }
 
   const query = normalizeSearchText(rawQuery);
-  const haystack = normalizeSearchText(rawHaystack);
   if (!query) return 1;
-  if (haystack.includes(query)) return 1.9;
+  const title = normalizeSearchText(story.title);
+  const note = normalizeSearchText(story.note);
+  const source = normalizeSearchText(`${story.linkstory} ${sourceDomain(story)} ${story.id}`);
+  if (title === query) return 3.5;
+  if (title.includes(query)) return 3.2;
+  if (source.includes(query)) return 2.8;
+  if (note.includes(query)) return 2.2;
 
   const queryTokens = query.split(' ').filter(Boolean);
-  const storyTokens = [...new Set(haystack.split(' ').filter(Boolean))];
+  const storyTokens = [...new Set(title.split(' ').filter(Boolean))];
   let matched = 0;
+  let anchored = 0;
   let scoreTotal = 0;
   let weightTotal = 0;
 
@@ -569,14 +607,16 @@ function storySearchScore(story, rawQuery) {
     const weight = Math.min(Math.max(queryToken.length, 2), 8);
     let best = 0;
     storyTokens.forEach((storyToken) => { best = Math.max(best, searchTokenScore(queryToken, storyToken)); });
-    if (best >= .35) matched += 1;
+    if (best >= .5) matched += 1;
+    if (best >= .82) anchored += 1;
     scoreTotal += best * weight;
     weightTotal += weight;
   });
 
   const score = weightTotal ? scoreTotal / weightTotal : 0;
-  if (matched === queryTokens.length && score >= .58) return score;
-  if (queryTokens.length >= 3 && matched >= queryTokens.length - 1 && score >= .62) return score * .9;
+  if (queryTokens.length === 1) return matched === 1 && score >= .72 ? score : 0;
+  if (matched === queryTokens.length && anchored >= 1 && score >= .62) return score;
+  if (queryTokens.length >= 4 && matched >= queryTokens.length - 1 && anchored >= 2 && score >= .76) return score * .9;
   return 0;
 }
 
@@ -822,10 +862,6 @@ function donationStories() {
     .sort((a, b) => b.votes - a.votes || a.title.localeCompare(b.title, 'vi'));
 }
 
-function donationStorySearchText(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi');
-}
-
 function closeDonationStoryPicker() {
   const menu = $('#donationStoryMenu'); const toggle = $('#donationStoryToggle');
   if (menu) menu.hidden = true;
@@ -859,8 +895,14 @@ function fillDonationStories(query = '', preferredId = null) {
   const form = $('#donationForm'); const host = $('#donationStoryOptions');
   if (!form || !host) return;
   const current = String(preferredId === null ? (form.elements.story_select.value || '') : (preferredId || ''));
-  const keyword = donationStorySearchText(query).trim();
-  const matches = donationStories().filter((story) => !keyword || donationStorySearchText(story.title).includes(keyword));
+  const keyword = String(query || '').trim();
+  const matches = donationStories()
+    .map((story) => ({ story, score: keyword ? storySearchScore(story, keyword) : 1 }))
+    .filter((item) => item.score > 0)
+    .sort((left, right) => keyword
+      ? right.score - left.score || right.story.votes - left.story.votes
+      : right.story.votes - left.story.votes || left.story.title.localeCompare(right.story.title, 'vi'))
+    .map((item) => item.story);
   const limit = keyword ? 60 : 40;
   const visible = matches.slice(0, limit);
   const selectedStory = state.stories.find((story) => String(story.id) === current);
@@ -1744,7 +1786,7 @@ function bindEvents() {
     $(`#${id}`)?.addEventListener(id === 'searchInput' ? 'input' : 'change', () => {
       state.visibleLimit = 12; saveLibraryPreferences();
       if (id !== 'searchInput') { renderLibrary(); return; }
-      window.clearTimeout(librarySearchTimer); librarySearchTimer = window.setTimeout(renderLibrary, 140);
+      window.clearTimeout(librarySearchTimer); librarySearchTimer = window.setTimeout(renderLibrary, 80);
     });
   });
   $$('[data-library-view]').forEach((button) => button.addEventListener('click', () => {
