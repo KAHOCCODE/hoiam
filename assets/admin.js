@@ -1,4 +1,4 @@
-const ADMIN_UI_VERSION = '06130';
+const ADMIN_UI_VERSION = '06131';
 const state = {
   stories: [], donations: [], replacements: [], announcements: [], settings: null, activeStory: null,
   activeView: sessionStorage.getItem('hoiam_admin_view') || 'overview',

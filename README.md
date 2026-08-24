@@ -1,6 +1,6 @@
-# Hồi Âm Đam Mỹ V06.1.30
+# Hồi Âm Đam Mỹ V06.1.31
 
-Phiên bản V06.1.30 làm rõ toàn bộ phản hồi khi người dùng gửi dữ liệu trong modal, đặc biệt với truyện đã tồn tại: hệ thống cho biết tên, trạng thái và có thể mở ngay truyện cũ. Tìm kiếm kho truyện nay hỗ trợ tiếng Việt không dấu, lỗi gõ nhẹ, từ khóa rời, ID và toàn bộ hoặc một phần đường dẫn nguồn. Không cần thay đổi SQL.
+Phiên bản V06.1.31 siết tìm kiếm theo độ liên quan: URL đầy đủ chỉ trả về đúng truyện tương ứng, còn lỗi gõ nhẹ chỉ được chấp nhận khi tiêu đề có điểm khớp đủ mạnh. Các thao tác gửi đề xuất, donate, nguồn thay thế và lưu dữ liệu quản trị phản hồi ngay bằng trạng thái đang xử lý, ngăn gửi lặp và báo rõ khi kết nối quá chậm. Không cần thay đổi SQL.
 
 ## Thống kê truy cập
 
