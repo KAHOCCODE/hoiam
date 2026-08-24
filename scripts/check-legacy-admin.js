@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 
 process.env.SUPABASE_URL = 'https://example.supabase.co';
 process.env.SUPABASE_SECRET_KEY = 'sb_secret_test_only';
+process.env.SUPABASE_STORIES_TABLE = 'stories';
 process.env.ADMIN_PASSWORD = 'test-password';
 process.env.ADMIN_SESSION_SECRET = '01234567890123456789012345678901';
 
