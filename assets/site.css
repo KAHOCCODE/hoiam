@@ -67,6 +67,13 @@ img { max-width: 100%; display: block; }
 
 .button { min-height: 46px; display: inline-flex; justify-content: center; align-items: center; gap: 9px; padding: 0 18px; border: 1px solid transparent; border-radius: 14px; cursor: pointer; font-weight: 750; font-size: .86rem; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease; }
 .button:hover { transform: translateY(-2px); }
+.button:disabled { cursor: wait; opacity: .88; }
+.button:disabled:hover { transform: none; }
+.button.action-busy { position: relative; overflow: hidden; box-shadow: 0 0 0 3px rgba(91,214,234,.09),0 12px 30px rgba(55,135,174,.2); }
+.button.action-busy::after { content: ""; width: 42%; position: absolute; inset: 0 auto 0 -48%; pointer-events: none; background: linear-gradient(90deg,transparent,rgba(255,255,255,.2),transparent); transform: skewX(-18deg); animation: action-busy-sweep 1.25s ease-in-out infinite; }
+.action-flight { transform-origin: 50% 50%; animation: action-dove-flight 1.05s ease-in-out infinite; }
+@keyframes action-busy-sweep { to { left: 112%; } }
+@keyframes action-dove-flight { 0%,100% { transform: translate(-2px,2px) rotate(-7deg); } 48% { transform: translate(3px,-3px) rotate(5deg); } }
 .button:focus-visible, .icon-button:focus-visible, .text-button:focus-visible, .vote-button:focus-visible { outline: 3px solid rgba(97,231,255,.4); outline-offset: 2px; }
 .button-primary { color: #fff; background: linear-gradient(135deg, #a35dff, #7652ef 58%, #e858a0); box-shadow: 0 12px 30px rgba(118,82,239,.28); }
 .button-primary:hover { box-shadow: 0 17px 34px rgba(118,82,239,.4); }

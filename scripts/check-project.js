@@ -245,6 +245,10 @@ assert.match(appJs, /function directSourceLink\(/, 'Story cards need a reusable 
 assert.match(appJs, /function activeAlertTarget\(/, 'Public feedback must render above native dialogs');
 assert.match(appJs, /target:\s*activeAlertTarget\(\)/, 'Public alerts need the active dialog as their target');
 assert.match(appJs, /function showSuggestionConflict\(/, 'Duplicate suggestions need a dedicated explanation');
+assert.match(appJs, /function canonicalSearchUrl\(/, 'Public search needs exact URL canonicalization');
+assert.match(appJs, /function setActionBusy\(/, 'Public submissions need immediate processing feedback');
+assert.match(appJs, /iconName:\s*'dove'/, 'Public submissions need a visible sending animation');
+assert.match(appJs, /REQUEST_TIMEOUT_MS/, 'Public requests need a bounded waiting time');
 assert.match(suggestionsApi, /code:\s*'STORY_EXISTS'/, 'Duplicate suggestions need a machine-readable response code');
 assert.match(suggestionsApi, /title,status,visible,deletedat,linkstory/, 'Duplicate suggestions need enough context for a useful response');
 assert.match(appJs, /link\.target = '_blank'/, 'Direct source actions need to open separately');
@@ -256,6 +260,9 @@ assert.match(adminJs, /setAttribute\('aria-current', 'location'\)/, 'Admin story
 assert.match(adminJs, /storyFilterToggle/, 'Admin secondary filters need an explicit toggle');
 assert.match(adminJs, /statReplacementPending/, 'Admin overview needs pending replacement data');
 assert.match(adminJs, /function ensureCompatibleMarkup\(/, 'Admin must detect mixed HTML and JavaScript versions');
+assert.match(adminJs, /function setAdminActionBusy\(/, 'Admin forms need immediate processing feedback');
+assert.match(adminJs, /function showAdminProcessing\(/, 'Admin mutations need a visible processing state');
+assert.match(adminJs, /ADMIN_REQUEST_TIMEOUT_MS/, 'Admin requests need a bounded waiting time');
 assert.match(adminJs, /function reloadStories\(/, 'Story mutations need a focused data refresh');
 assert.match(adminJs, /function openAnnouncementDialog\(/, 'Existing announcements need an edit flow');
 assert.match(adminJs, /Khôi phục truyện/, 'Trash needs an explicit restore action');

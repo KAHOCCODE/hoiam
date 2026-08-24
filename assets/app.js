@@ -19,6 +19,8 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const number = new Intl.NumberFormat('vi-VN');
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
+const actionButtonState = new WeakMap();
+const REQUEST_TIMEOUT_MS = 18_000;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -123,20 +125,37 @@ function hydratePublicCache() {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-  let payload = null;
-  try { payload = await response.json(); } catch { payload = null; }
-  if (!response.ok) {
-    const error = new Error(payload?.error || 'Có lỗi xảy ra.');
-    error.status = response.status;
-    error.payload = payload;
-    throw error;
+  const { headers = {}, signal: externalSignal, ...requestOptions } = options;
+  const controller = new AbortController();
+  const abortRequest = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener('abort', abortRequest, { once: true });
+  const timeout = window.setTimeout(abortRequest, REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(path, {
+      credentials: 'same-origin',
+      ...requestOptions,
+      headers: { 'Content-Type': 'application/json', ...headers },
+      signal: controller.signal,
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch { payload = null; }
+    if (!response.ok) {
+      const error = new Error(payload?.error || 'Có lỗi xảy ra.');
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  } catch (error) {
+    if (error?.status) throw error;
+    if (error?.name === 'AbortError') throw new Error('Máy chủ phản hồi quá chậm. Bạn kiểm tra mạng rồi thử lại nhé.');
+    throw new Error('Chưa kết nối được với máy chủ. Bạn kiểm tra mạng rồi thử lại nhé.');
+  } finally {
+    window.clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', abortRequest);
   }
-  return payload;
 }
 
 function activeAlertTarget() {
@@ -158,6 +177,31 @@ function notify(message, tone = 'success') {
     });
   }
   window.alert(message);
+}
+
+function setActionBusy(button, busy, { text = 'Đang xử lý…', iconName = 'spinner', flight = false } = {}) {
+  if (!button) return;
+  if (busy) {
+    if (!actionButtonState.has(button)) {
+      actionButtonState.set(button, { html: button.innerHTML, disabled: button.disabled });
+    }
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.classList.add('action-busy');
+    const symbol = icon(iconName);
+    if (iconName === 'spinner') symbol.classList.add('fa-spin');
+    if (flight) symbol.classList.add('action-flight');
+    button.replaceChildren(symbol, document.createTextNode(` ${text}`));
+    return;
+  }
+  const saved = actionButtonState.get(button);
+  if (saved) {
+    button.innerHTML = saved.html;
+    button.disabled = saved.disabled;
+    actionButtonState.delete(button);
+  } else button.disabled = false;
+  button.removeAttribute('aria-busy');
+  button.classList.remove('action-busy');
 }
 
 const dialogReturnFocus = new WeakMap();
@@ -358,6 +402,7 @@ async function toggleVote(id) {
 function voteNotice(voted, title) {
   if (!window.Swal) return notify(voted ? 'Đã vote cho truyện.' : 'Đã bỏ vote.', 'success');
   return window.Swal.fire({
+    target: activeAlertTarget(),
     toast: true, position: 'top-end', icon: voted ? 'success' : 'info',
     title: voted ? 'Đã vote rồi nhé!' : 'Bạn đã bỏ vote', text: title,
     timer: 3600, timerProgressBar: true, showConfirmButton: false,
@@ -771,14 +816,16 @@ function detailRow(label, value, iconName = '') {
   return row;
 }
 
-async function shareStory(story) {
+async function shareStory(story, button = null) {
   const url = new URL('/', window.location.origin);
   url.searchParams.set('story', String(story.id));
   const data = { title: story.title, text: `Xem truyện “${story.title}” trên Hồi Âm Đam Mỹ`, url: url.href };
+  setActionBusy(button, true, { text: 'Đang mở…' });
   try {
     if (navigator.share) await navigator.share(data);
     else { await navigator.clipboard.writeText(url.href); notify('Đã sao chép link truyện.', 'success'); }
   } catch (error) { if (error?.name !== 'AbortError') notify('Chưa thể chia sẻ. Hãy thử lại nhé.', 'warning'); }
+  finally { setActionBusy(button, false); }
 }
 
 function openStoryFromUrl() {
@@ -832,7 +879,7 @@ function showStory(id) {
     body.append(warning);
   }
   const actions = element('div', 'detail-actions');
-  const share = element('button', 'button button-ghost', 'Chia sẻ '); share.type = 'button'; share.append(icon('share-nodes')); share.addEventListener('click', () => shareStory(story)); actions.append(share);
+  const share = element('button', 'button button-ghost', 'Chia sẻ '); share.type = 'button'; share.append(icon('share-nodes')); share.addEventListener('click', () => shareStory(story, share)); actions.append(share);
   if (story.linkstory) {
     const source = element('a', 'button button-ghost', 'Mở nguồn '); source.href = story.linkstory; source.target = '_blank'; source.rel = 'noopener noreferrer'; source.append(icon('arrow-up-right-from-square')); actions.append(source);
   }
@@ -1331,9 +1378,12 @@ function openDonation(storyId = null, external = false) {
 
 async function submitDonation(event) {
   event.preventDefault(); const form = event.currentTarget;
+  if (form.getAttribute('aria-busy') === 'true') return notify('Thông tin donate đang được gửi, bạn chờ một chút nhé.', 'info');
   const storyId = Number(form.elements.story_select.value || form.elements.story_id.value);
   if (!storyId) return notify('Hãy chọn truyện.', 'warning');
-  const button = $('#submitDonationButton'); button.disabled = true;
+  const button = event.submitter || $('#submitDonationButton');
+  form.setAttribute('aria-busy', 'true');
+  setActionBusy(button, true, { text: 'Đang gửi báo nhận…', iconName: 'dove', flight: true });
   try {
     const payload = {
       story_id: storyId,
@@ -1354,7 +1404,7 @@ async function submitDonation(event) {
     } catch { /* ignored */ }
     await window.Swal?.fire({ icon: 'success', title: 'Admin đã nhận thông báo', html: `Mã báo nhận: <strong>#${result.donation?.id || ''}</strong><br>Hệ thống đề xuất ${number.format(result.donation?.suggested_votes || 0)} vote. Admin sẽ kiểm tra trước khi cộng.`, confirmButtonText: 'Đã hiểu', customClass: { popup: 'cosmic-swal' } });
   } catch (error) { notify(error.message, 'danger'); }
-  finally { button.disabled = false; }
+  finally { form.setAttribute('aria-busy', 'false'); setActionBusy(button, false); }
 }
 
 function openReplacement(storyId) {
@@ -1368,18 +1418,20 @@ function openReplacement(storyId) {
 
 async function submitReplacement(event) {
   event.preventDefault(); const form = event.currentTarget;
+  if (form.getAttribute('aria-busy') === 'true') return notify('Nguồn thay thế đang được gửi, bạn chờ một chút nhé.', 'info');
+  const button = event.submitter || form.querySelector('[type="submit"]');
+  form.setAttribute('aria-busy', 'true');
+  setActionBusy(button, true, { text: 'Đang gửi nguồn…', iconName: 'dove', flight: true });
   try {
     await api('/api/source-replacements', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))) });
     closeDialog($('#replacementDialog')); form.reset(); notify('Nguồn mới đã được gửi để admin kiểm tra.', 'success');
   } catch (error) { notify(error.message, 'danger'); }
+  finally { form.setAttribute('aria-busy', 'false'); setActionBusy(button, false); }
 }
 
 function setSuggestionBusy(form, button, busy) {
   form.setAttribute('aria-busy', String(busy));
-  button.disabled = busy;
-  const symbol = icon(busy ? 'spinner' : 'paper-plane');
-  if (busy) symbol.classList.add('fa-spin');
-  button.replaceChildren(symbol, document.createTextNode(busy ? ' Đang kiểm tra…' : ' Gửi đề xuất'));
+  setActionBusy(button, busy, { text: 'Đang gửi đề xuất…', iconName: 'dove', flight: true });
 }
 
 async function revealExistingSuggestion(duplicate, form) {

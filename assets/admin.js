@@ -13,6 +13,8 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('vi-VN');
 const returnFocus = new WeakMap();
+const adminButtonState = new WeakMap();
+const ADMIN_REQUEST_TIMEOUT_MS = 18_000;
 
 function setAdminLoading(loading) {
   $('#adminApp')?.setAttribute('aria-busy', String(loading));
@@ -24,20 +26,37 @@ function setAdminLoading(loading) {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`/api${path}`, {
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-  let payload = null;
-  try { payload = await response.json(); } catch { payload = null; }
-  if (!response.ok) {
-    const error = new Error(payload?.error || 'Có lỗi xảy ra.');
-    error.status = response.status;
-    error.payload = payload;
-    throw error;
+  const { headers = {}, signal: externalSignal, ...requestOptions } = options;
+  const controller = new AbortController();
+  const abortRequest = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener('abort', abortRequest, { once: true });
+  const timeout = window.setTimeout(abortRequest, ADMIN_REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`/api${path}`, {
+      credentials: 'same-origin',
+      ...requestOptions,
+      headers: { 'Content-Type': 'application/json', ...headers },
+      signal: controller.signal,
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch { payload = null; }
+    if (!response.ok) {
+      const error = new Error(payload?.error || 'Có lỗi xảy ra.');
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  } catch (error) {
+    if (error?.status) throw error;
+    if (error?.name === 'AbortError') throw new Error('Máy chủ phản hồi quá chậm. Hãy kiểm tra mạng rồi thử lại.');
+    throw new Error('Không kết nối được với máy chủ. Hãy kiểm tra mạng rồi thử lại.');
+  } finally {
+    window.clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', abortRequest);
   }
-  return payload;
 }
 
 function adminAlertTarget() {
@@ -47,6 +66,45 @@ function adminAlertTarget() {
 function toast(message, icon = 'success') {
   if (!window.Swal) return window.alert(message);
   return Swal.fire({ target: adminAlertTarget(), toast: true, position: 'top-end', icon, title: message, timer: 3000, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'cosmic-swal' } });
+}
+
+function showAdminProcessing(title = 'Đang cập nhật…') {
+  if (!window.Swal) return;
+  Swal.fire({
+    target: adminAlertTarget(),
+    title,
+    text: 'Hệ thống đã nhận thao tác của bạn.',
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    showConfirmButton: false,
+    didOpen: () => Swal.showLoading(),
+    customClass: { popup: 'cosmic-swal admin-processing-swal' },
+  });
+}
+
+function setAdminActionBusy(button, busy, text = 'Đang xử lý…', iconName = 'spinner') {
+  if (!button) return;
+  if (busy) {
+    if (!adminButtonState.has(button)) {
+      adminButtonState.set(button, { html: button.innerHTML, disabled: button.disabled });
+    }
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.classList.add('loading');
+    const symbol = document.createElement('i');
+    symbol.className = `fa-solid fa-${iconName}`;
+    symbol.setAttribute('aria-hidden', 'true');
+    button.replaceChildren(symbol, document.createTextNode(` ${text}`));
+    return;
+  }
+  const saved = adminButtonState.get(button);
+  if (saved) {
+    button.innerHTML = saved.html;
+    button.disabled = saved.disabled;
+    adminButtonState.delete(button);
+  } else button.disabled = false;
+  button.removeAttribute('aria-busy');
+  button.classList.remove('loading');
 }
 
 async function confirmAction(title, text, confirmText = 'Xác nhận', icon = 'warning') {
@@ -201,7 +259,11 @@ async function trySession() {
 }
 
 async function login(event) {
-  event.preventDefault();
+  event.preventDefault(); const form = event.currentTarget;
+  if (form.getAttribute('aria-busy') === 'true') return toast('Đang đăng nhập, bạn chờ một chút.', 'info');
+  const button = event.submitter || form.querySelector('[type="submit"]');
+  form.setAttribute('aria-busy', 'true');
+  setAdminActionBusy(button, true, 'Đang đăng nhập…');
   try {
     await request('/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#password').value, remember: $('#rememberAdmin').checked }) });
     $('#password').value = '';
@@ -209,6 +271,7 @@ async function login(event) {
     setAuthenticated(true);
     toast('Đăng nhập thành công.');
   } catch (error) { setAuthenticated(false); toast(error.message, 'error'); }
+  finally { form.setAttribute('aria-busy', 'false'); setAdminActionBusy(button, false); }
 }
 
 async function logout() {
@@ -493,6 +556,7 @@ async function requestCloseDrawer() {
 
 async function saveStory(event) {
   event.preventDefault(); const form = event.currentTarget; const id = Number(form.elements.id.value); const old = state.activeStory;
+  if (form.getAttribute('aria-busy') === 'true') return toast('Truyện đang được lưu, bạn chờ một chút.', 'info');
   let status = form.elements.status.value;
   const newYoutube = form.elements.youtubelink.value.trim();
   if (old && !old.youtubelink && newYoutube && !['đang lên sóng','đã hoàn thành'].includes(status)) {
@@ -511,18 +575,19 @@ async function saveStory(event) {
   };
   const button = form.querySelector('[type="submit"]');
   try {
-    if (button) { button.disabled = true; button.classList.add('loading'); }
+    form.setAttribute('aria-busy', 'true'); setAdminActionBusy(button, true, 'Đang lưu truyện…');
     const result = await request(`/admin/stories/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
     refreshStoryState(result.story); state.storyDirty = false; closeDrawer(); toast('Đã lưu truyện.');
   }
   catch (error) { toast(error.message, 'error'); }
-  finally { if (button) { button.disabled = false; button.classList.remove('loading'); } }
+  finally { form.setAttribute('aria-busy', 'false'); setAdminActionBusy(button, false); }
 }
 
 async function trashStory() {
   const id = Number($('#storyEditForm').elements.id.value); if (!id) return;
   if ($('#trashStoryButton').dataset.action === 'restore') {
     if (!await confirmAction('Khôi phục truyện?', 'Truyện sẽ xuất hiện lại trong kho theo trạng thái đã lưu.', 'Khôi phục', 'question')) return;
+    showAdminProcessing('Đang khôi phục truyện…');
     try {
       const result = await request(`/admin/stories/${id}`, { method: 'PATCH', body: JSON.stringify({ deletedat: null, visible: true }) });
       refreshStoryState(result.story); state.storyDirty = false; closeDrawer(); toast('Đã khôi phục truyện.');
@@ -530,6 +595,7 @@ async function trashStory() {
     return;
   }
   if (!await confirmAction('Chuyển vào thùng rác?', 'Truyện sẽ bị ẩn nhưng dữ liệu vẫn được giữ.', 'Chuyển vào thùng rác')) return;
+  showAdminProcessing('Đang chuyển truyện…');
   try { const result = await request(`/admin/stories/${id}`, { method: 'DELETE', body: '{}' }); refreshStoryState(result.story); state.storyDirty = false; closeDrawer(); toast('Đã chuyển vào thùng rác.'); }
   catch (error) { toast(error.message, 'error'); }
 }
@@ -696,6 +762,7 @@ function openDonationDetail(id) {
 async function updateDonation(id, action, extra = {}) {
   const labels = { confirm: 'xác nhận giao dịch', reject: 'từ chối giao dịch', retry_email: 'gửi lại email' };
   if (action !== 'retry_email' && !await confirmAction('Xác nhận thao tác?', `Bạn sắp ${labels[action]}.`, 'Tiếp tục')) return;
+  showAdminProcessing(action === 'retry_email' ? 'Đang gửi lại email…' : 'Đang cập nhật giao dịch…');
   try { const result = await request(`/admin/donations/${id}`, { method: 'PATCH', body: JSON.stringify({ action, ...extra }) }); await reloadDonations(); if (result.email?.error) toast(`Vote đã giữ, nhưng email lỗi: ${result.email.error}`, 'warning'); else toast('Đã cập nhật donate.'); }
   catch (error) { toast(error.message, 'error'); }
 }
@@ -706,6 +773,7 @@ async function applyDonationVotes(item) {
     const result = await Swal.fire({ title: 'Số vote sẽ cộng', html: `<p>${item.story_title}</p><p>${money.format(item.amount_vnd)} · ${number.format(item.stone_count)} Cá/Linh Thạch</p>`, input: 'number', inputValue: votes, inputAttributes: { min: 0, max: 1000000, step: 1 }, showCancelButton: true, confirmButtonText: 'Cộng vote', cancelButtonText: 'Hủy', customClass: { popup: 'cosmic-swal' } });
     if (!result.isConfirmed) return; votes = Math.max(0, Math.floor(Number(result.value)));
   }
+  showAdminProcessing('Đang cộng vote…');
   try {
     const result = await request(`/admin/donations/${item.id}`, { method: 'PATCH', body: JSON.stringify({ action: 'apply_votes', applied_votes: votes }) });
     await Promise.all([reloadStories(), reloadDonations()]);
@@ -727,6 +795,7 @@ function renderSources() {
 
 async function reviewReplacement(id, action) {
   if (!await confirmAction(action === 'approve' ? 'Dùng nguồn mới?' : 'Từ chối nguồn?', action === 'approve' ? 'Link truyện sẽ được thay và cảnh báo được tắt.' : 'Nguồn hiện tại của truyện không thay đổi.', action === 'approve' ? 'Duyệt nguồn' : 'Từ chối')) return;
+  showAdminProcessing(action === 'approve' ? 'Đang thay nguồn truyện…' : 'Đang xử lý nguồn…');
   try { await request(`/admin/source-replacements/${id}`, { method: 'PATCH', body: JSON.stringify({ action }) }); await Promise.all([reloadStories(), reloadReplacements()]); toast('Đã xử lý nguồn thay thế.'); }
   catch (error) { toast(error.message, 'error'); }
 }
@@ -762,8 +831,8 @@ function openAnnouncementDialog(item = null) {
   openDialog($('#announcementDialog'));
 }
 
-async function editAnnouncement(id, payload) { try { await request(`/admin/announcements/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); await reloadAnnouncements(); toast('Đã cập nhật thông báo.'); } catch (error) { toast(error.message, 'error'); } }
-async function deleteAnnouncement(id) { if (!await confirmAction('Xóa thông báo?', 'Thông báo sẽ biến mất khỏi website.', 'Xóa')) return; try { await request(`/admin/announcements/${id}`, { method: 'DELETE', body: '{}' }); await reloadAnnouncements(); toast('Đã xóa thông báo.'); } catch (error) { toast(error.message, 'error'); } }
+async function editAnnouncement(id, payload) { showAdminProcessing('Đang cập nhật thông báo…'); try { await request(`/admin/announcements/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }); await reloadAnnouncements(); toast('Đã cập nhật thông báo.'); } catch (error) { toast(error.message, 'error'); } }
+async function deleteAnnouncement(id) { if (!await confirmAction('Xóa thông báo?', 'Thông báo sẽ biến mất khỏi website.', 'Xóa')) return; showAdminProcessing('Đang xóa thông báo…'); try { await request(`/admin/announcements/${id}`, { method: 'DELETE', body: '{}' }); await reloadAnnouncements(); toast('Đã xóa thông báo.'); } catch (error) { toast(error.message, 'error'); } }
 
 function socialRow(item = {}) {
   const row = document.createElement('div'); row.className = 'social-row';
@@ -799,6 +868,8 @@ function markSettingsDirty(dirty = true) {
 async function saveSettings(event) {
   event?.preventDefault();
   const form = $('#settingsForm');
+  if (form.getAttribute('aria-busy') === 'true') return toast('Cài đặt đang được lưu, bạn chờ một chút.', 'info');
+  const buttons = [...new Set([event?.submitter, $('#saveSettingsButton'), ...$$('[type="submit"]', form)].filter(Boolean))];
   const socialLinks = $$('.social-row', $('#socialLinkRows')).map((row, index) => ({ id: `link-${index + 1}`, label: row.elements.label.value, url: row.elements.url.value, description: row.elements.description.value, icon: row.elements.icon.value, color: row.elements.color.value, visible: true })).filter((item) => item.label && item.url);
   const settings = {
     channelName: form.elements.channelName.value, tagline: form.elements.tagline.value,
@@ -813,8 +884,10 @@ async function saveSettings(event) {
       note: form.elements.donationNote.value, unitLabel: 'Cá/Linh Thạch',
     },
   };
+  form.setAttribute('aria-busy', 'true'); buttons.forEach((button) => setAdminActionBusy(button, true, 'Đang lưu…'));
   try { await request('/admin/settings', { method: 'PATCH', body: JSON.stringify({ settings }) }); await reloadSettings(); markSettingsDirty(false); toast('Đã lưu cài đặt website.'); }
   catch (error) { toast(error.message, 'error'); }
+  finally { form.setAttribute('aria-busy', 'false'); buttons.forEach((button) => setAdminActionBusy(button, false)); }
 }
 
 function fillStorySelects() {
@@ -843,28 +916,37 @@ function restoreDialogFocus(dialog) {
 
 async function addCompleted(event) {
   event.preventDefault(); const form = event.currentTarget; const data = Object.fromEntries(new FormData(form));
+  if (form.getAttribute('aria-busy') === 'true') return toast('Truyện đang được thêm, bạn chờ một chút.', 'info');
+  const button = event.submitter || form.querySelector('[type="submit"]'); form.setAttribute('aria-busy', 'true'); setAdminActionBusy(button, true, 'Đang thêm truyện…');
   try { await request('/admin/stories', { method: 'POST', body: JSON.stringify(data) }); closeDialog($('#completedDialog')); form.reset(); await reloadStories(); toast('Đã thêm truyện vào kho hoàn thành.'); }
   catch (error) { toast(error.message, 'error'); }
+  finally { form.setAttribute('aria-busy', 'false'); setAdminActionBusy(button, false); }
 }
 
 async function addExternalDonation(event) {
   event.preventDefault(); const form = event.currentTarget; const data = Object.fromEntries(new FormData(form));
+  if (form.getAttribute('aria-busy') === 'true') return toast('Giao dịch đang được lưu, bạn chờ một chút.', 'info');
   const storyText = form.elements.story_display.value.trim();
   const story = state.stories.find((item) => `${item.id} · ${item.title}` === storyText && !item.deletedat);
   if (!story) { form.elements.story_display.setCustomValidity('Hãy chọn một truyện trong danh sách.'); form.elements.story_display.reportValidity(); return; }
   form.elements.story_display.setCustomValidity(''); data.story_id = story.id; delete data.story_display; data.amount_vnd = Number(data.amount_vnd);
+  const button = event.submitter || form.querySelector('[type="submit"]'); form.setAttribute('aria-busy', 'true'); setAdminActionBusy(button, true, 'Đang lưu giao dịch…');
   try { await request('/admin/donations', { method: 'POST', body: JSON.stringify(data) }); closeDialog($('#externalDonationDialog')); form.reset(); await reloadDonations(); toast('Đã thêm giao dịch ngoài website.'); }
   catch (error) { toast(error.message, 'error'); }
+  finally { form.setAttribute('aria-busy', 'false'); setAdminActionBusy(button, false); }
 }
 
 async function saveAnnouncement(event) {
   event.preventDefault(); const form = event.currentTarget; const data = Object.fromEntries(new FormData(form)); data.dismissible = form.elements.dismissible.checked;
+  if (form.getAttribute('aria-busy') === 'true') return toast('Thông báo đang được lưu, bạn chờ một chút.', 'info');
   const id = Number(data.id || 0); delete data.id;
+  const button = event.submitter || form.querySelector('[type="submit"]'); form.setAttribute('aria-busy', 'true'); setAdminActionBusy(button, true, id ? 'Đang lưu thông báo…' : 'Đang đăng thông báo…');
   try {
     await request(id ? `/admin/announcements/${id}` : '/admin/announcements', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(data) });
     closeDialog($('#announcementDialog')); form.reset(); state.activeAnnouncement = null; await reloadAnnouncements(); toast(id ? 'Đã lưu thông báo.' : 'Đã đăng thông báo.');
   }
   catch (error) { toast(error.message, 'error'); }
+  finally { form.setAttribute('aria-busy', 'false'); setAdminActionBusy(button, false); }
 }
 
 function bindEvents() {
@@ -885,7 +967,7 @@ function bindEvents() {
   ['storySearch','storyVersionFilter','storySourceFilter','storySort'].forEach((id) => $(`#${id}`).addEventListener(id === 'storySearch' ? 'input' : 'change', () => {
     state.storyPage = 1;
     if (id !== 'storySearch') return renderStories();
-    window.clearTimeout(storySearchTimer); storySearchTimer = window.setTimeout(renderStories, 120);
+    window.clearTimeout(storySearchTimer); storySearchTimer = window.setTimeout(renderStories, 70);
   }));
   $('#storyFilterToggle').addEventListener('click', () => {
     const panel = $('#storyAdvancedFilters'); const open = panel.hidden;
