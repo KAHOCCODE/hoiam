@@ -314,6 +314,7 @@ assert.equal(normalizeStatus('ĐÃ HOÀN THÀNH'), 'đã hoàn thành');
 
 process.env.SUPABASE_URL = 'https://example.supabase.co';
 process.env.SUPABASE_SECRET_KEY = 'sb_secret_project_check';
+process.env.SUPABASE_STORIES_TABLE = 'stories';
 const { normalizeTableName } = require(path.join(root, 'api/_routes/_lib/supabase'));
 assert.equal(normalizeTableName('stories'), 'stories');
 assert.equal(normalizeTableName(' public.stories '), 'stories');
