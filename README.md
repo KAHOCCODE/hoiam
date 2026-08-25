@@ -1,6 +1,6 @@
-# Hồi Âm Đam Mỹ V06.1.31
+# Hồi Âm Đam Mỹ V06.1.32
 
-Phiên bản V06.1.31 siết tìm kiếm theo độ liên quan: URL đầy đủ chỉ trả về đúng truyện tương ứng, còn lỗi gõ nhẹ chỉ được chấp nhận khi tiêu đề có điểm khớp đủ mạnh. Các thao tác gửi đề xuất, donate, nguồn thay thế và lưu dữ liệu quản trị phản hồi ngay bằng trạng thái đang xử lý, ngăn gửi lặp và báo rõ khi kết nối quá chậm. Không cần thay đổi SQL.
+Phiên bản V06.1.32 ưu tiên thumbnail YouTube khi truyện đã có video hoặc playlist, tải thử từng ảnh trước khi lưu và báo kết quả hợp lệ theo từng truyện. Truyện được admin công khai lỗi nguồn có nhãn cùng viền đỏ nhấp nhẹ, còn thẻ liên kết nổi bật ở About Me được cân lại để không tạo khoảng trống lệch bố cục. Không cần thay đổi SQL.
 
 ## Thống kê truy cập
 
@@ -13,6 +13,11 @@ Toàn bộ endpoint được rewrite vào một Vercel Function để tương th
 
 ## Có gì mới
 
+- Truyện có link YouTube được ưu tiên lấy thumbnail video hoặc video đầu trong playlist trước ảnh của website nguồn.
+- Ảnh tự tìm phải trả về đúng định dạng ảnh và tải thử thành công mới được lưu vào Supabase.
+- Kết quả rà ảnh bìa liệt kê rõ từng truyện hợp lệ, nguồn ảnh đã dùng và từng truyện cần kiểm tra lại.
+- Truyện được admin xác nhận lỗi nguồn có nhãn “Nguồn đang lỗi” và viền đỏ nhấp nhẹ; hiệu ứng tự tắt khi thiết bị bật giảm chuyển động.
+- Thẻ YouTube nổi bật trong About Me dùng trọn chiều ngang, đưa nút mở về đúng mép nội dung và giảm khoảng trống thừa.
 - Nút **Rà ảnh bìa** xử lý toàn bộ truyện đang thiếu ảnh, không giới hạn tên miền và không dừng cả lượt khi một website từ chối truy cập.
 - Tự đọc Open Graph, Twitter Card, JSON-LD, `image_src`, ảnh lazy-load và dữ liệu ảnh thường gặp trên WordPress, Blogspot cùng các website truyện khác.
 - Mỗi ảnh tìm được được lưu ngay; chạy lại sẽ tự bỏ qua truyện đã có bìa.
