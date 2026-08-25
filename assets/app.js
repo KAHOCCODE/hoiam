@@ -410,10 +410,22 @@ function voteNotice(voted, title) {
   });
 }
 
+function hasPublicSourceError(story) {
+  return story?.sourceWarningPublic === true && story?.sourceStatus === 'confirmed';
+}
+
+function sourceErrorBadge(story) {
+  if (!hasPublicSourceError(story)) return null;
+  const label = element('span', 'source-error-badge');
+  label.append(icon('triangle-exclamation'), document.createTextNode(' Nguồn đang lỗi'));
+  return label;
+}
+
 function storyCard(story) {
   const selected = story.status === 'đã chọn';
   const proposed = story.status === 'đề xuất';
-  const card = element('article', `story-card${selected ? ' selected-story' : proposed ? ' proposed-story' : ' history-story'}`);
+  const sourceError = hasPublicSourceError(story);
+  const card = element('article', `story-card${selected ? ' selected-story' : proposed ? ' proposed-story' : ' history-story'}${sourceError ? ' source-error-card' : ''}`);
   card.tabIndex = 0;
   const mark = element('span', 'story-card-mark');
   mark.append(icon(selected ? 'bookmark' : proposed ? 'book-open' : story.status === 'đã hoàn thành' ? 'circle-check' : 'tower-broadcast'));
@@ -443,9 +455,11 @@ function storyCard(story) {
   const hint = element('span', 'story-open-hint', 'Bấm thẻ để xem'); hint.append(icon('arrow-right'));
   footerActions.append(hint); footer.append(footerActions);
   body.append(head, title, note);
-  if (story.sourceWarningPublic && story.sourceStatus === 'confirmed') {
+  if (sourceError) {
     const warning = element('div', 'source-alert');
-    warning.append(icon('triangle-exclamation'), element('span', '', deadlineText(story) || 'Nguồn đang cần thay thế'));
+    const warningCopy = element('span');
+    warningCopy.append(element('strong', '', 'Nguồn đang lỗi'), document.createTextNode(` · ${deadlineText(story) || 'đang cần thay thế'}`));
+    warning.append(icon('triangle-exclamation'), warningCopy);
     body.append(warning);
   }
   body.append(footer); card.append(mark, body);
@@ -459,7 +473,7 @@ function storyCard(story) {
 }
 
 function topCard(story, index) {
-  const card = element('article', `top-card rank-${index + 1}`);
+  const card = element('article', `top-card rank-${index + 1}${hasPublicSourceError(story) ? ' source-error-card' : ''}`);
   const visual = element('div', 'top-cover');
   const image = storyImage(story);
   if (image) lazyBackground(visual, image, 'linear-gradient(180deg,rgba(7,7,22,.05),rgba(7,7,22,.82))');
@@ -470,6 +484,8 @@ function topCard(story, index) {
     crown.append(icon('crown'), document.createTextNode(' Dẫn đầu'));
     visual.append(crown);
   }
+  const sourceError = sourceErrorBadge(story);
+  if (sourceError) visual.append(sourceError);
   visual.append(rank);
   const content = element('div', 'top-card-copy');
   const badges = element('div', 'badge-row');
@@ -513,11 +529,13 @@ function renderAiring() {
   const stories = state.stories.filter((item) => item.status === 'đang lên sóng');
   if (!stories.length) return host.replaceChildren(empty('Chưa có truyện đang lên sóng', 'Khi admin bắt đầu đăng, truyện sẽ xuất hiện ở đây.'));
   host.replaceChildren(...stories.slice(0, 6).map((story) => {
-    const card = element('article', 'airing-card');
+    const card = element('article', `airing-card${hasPublicSourceError(story) ? ' source-error-card' : ''}`);
     const image = storyImage(story);
     const visual = element('div', 'airing-visual');
     if (image) lazyBackground(visual, image, 'linear-gradient(180deg,transparent,rgba(5,5,20,.88))');
     visual.append(element('span', 'live-pill', 'ĐANG LÊN SÓNG'));
+    const sourceError = sourceErrorBadge(story);
+    if (sourceError) visual.append(sourceError);
     const copy = element('div', 'airing-copy');
     copy.append(element('h3', '', story.title));
     const meta = element('div', 'airing-meta');
@@ -776,10 +794,12 @@ function renderCompleted() {
     .sort((a, b) => new Date(b.completedAt || b.createdAt) - new Date(a.completedAt || a.createdAt));
   const visible = list.slice(0, state.completedVisibleLimit);
   host.replaceChildren(...(visible.length ? visible.map((story) => {
-    const card = element('article', 'completed-card');
+    const card = element('article', `completed-card${hasPublicSourceError(story) ? ' source-error-card' : ''}`);
     const visual = element('button', 'completed-visual'); visual.type = 'button'; visual.setAttribute('aria-label', `Xem chi tiết truyện ${story.title}`);
     const image = storyImage(story); if (image) lazyBackground(visual, image);
     visual.append(element('span', 'completed-badge', 'HOÀN THÀNH'), icon('circle-play'));
+    const sourceError = sourceErrorBadge(story);
+    if (sourceError) visual.append(sourceError);
     visual.addEventListener('click', () => showStory(story.id));
     const copy = element('div', 'completed-copy');
     copy.append(element('h2', '', story.title), element('p', '', `${story.version} · ${sourceDomain(story)}`));
