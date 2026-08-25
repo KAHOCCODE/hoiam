@@ -5,7 +5,7 @@ const {
 const { requireAdmin } = require('../../_lib/auth');
 const { supabase, storiesPath, table } = require('../../_lib/supabase');
 const { audit } = require('../../_lib/audit');
-const { discoverCoverImage } = require('../../_lib/cover-image');
+const { discoverStoryCover } = require('../../_lib/cover-image');
 
 const fields = [
   'id', 'title', 'linkstory', 'version', 'note', 'votes', 'status', 'youtubelink',
@@ -67,8 +67,11 @@ module.exports = async (req, res) => {
     }
 
     let thumbnailUrl = safeUrl(body.thumbnail_url);
-    if (!thumbnailUrl && linkstory) {
-      try { thumbnailUrl = await discoverCoverImage(linkstory); }
+    if (!thumbnailUrl && (youtubelink || linkstory)) {
+      try {
+        const cover = await discoverStoryCover({ sourceUrl: linkstory, youtubeUrl: youtubelink });
+        thumbnailUrl = cover.imageUrl || '';
+      }
       catch { /* ảnh bìa có thể bổ sung sau */ }
     }
 

@@ -274,6 +274,13 @@ assert.match(adminJs, /const imagePreviews = \[/, 'Admin must initialize image U
 assert.match(adminJs, /function scanMissingStoryCovers\(/, 'Admin must scan every story still missing a cover');
 assert.match(adminJs, /Promise\.all\(Array\.from\(\{ length: Math\.min\(3, queue\.length\) \}, worker\)\)/, 'Cover scanning must use bounded concurrency');
 assert.match(coverImageApi, /json\(res, 200, \{\s*found: false,/s, 'Expected cover misses must not flood the browser console with HTTP errors');
+assert.match(coverImageApi, /discoverStoryCover\(\{ sourceUrl, youtubeUrl \}\)/, 'Cover lookup must prioritize the full story context');
+assert.match(coverImageApi, /validated: cover\.validation\?\.valid === true/, 'Cover API must report server-side image validation');
+assert.match(adminJs, /youtube_url: story\.youtubelink/, 'Bulk cover scanning must include each story YouTube URL');
+assert.match(adminJs, /function showCoverScanReport\(/, 'Cover scanning must report each valid and invalid story');
+assert.match(siteCss, /\.source-error-card::after\{/, 'Public source failures need a highly visible card border');
+assert.match(siteCss, /animation:source-error-pulse/, 'Public source failures need a lightweight attention pulse');
+assert.match(siteCss, /\.about-link-card\.featured \{ grid-column: span 2; min-height: 210px; \}/, 'Featured About links must use their full width without an empty side gutter');
 assert.match(adminJs, /\$\('#sidebarClose'\)\.addEventListener/, 'Mobile and tablet navigation needs an explicit close action');
 assert.match(adminJs, /\$\('#storyContentSection'\)\.open = true/, 'Common story display fields should open immediately');
 const switchViewBlock = adminJs.slice(adminJs.indexOf('function switchView('), adminJs.indexOf('function selectStoryStatus('));
@@ -289,7 +296,10 @@ assert.match(appJs, /addEventListener\('focus'/, 'Donation form must return when
 assert.match(appJs, /addEventListener\('pageshow'/, 'Donation form must return after browser history navigation');
 assert.match(appJs, /detail-empty-board', 'Chưa có ảnh bìa'/, 'Missing covers need the Hoi Hoi fallback board');
 
-const { coverCandidates, absoluteImageUrl, privateAddress } = require(path.join(root, 'api/_routes/_lib/cover-image'));
+const {
+  coverCandidates, absoluteImageUrl, privateAddress, youtubeVideoId,
+  youtubeVideoIds, youtubeThumbnailUrl, imageSignature,
+} = require(path.join(root, 'api/_routes/_lib/cover-image'));
 assert.equal(coverCandidates('<meta property="og:image" content="/photo/123?o=1">')[0], '/photo/123?o=1');
 assert.equal(coverCandidates('<img data-src="https://blogger.example/cover.jpg" width="320" height="480">')[0], 'https://blogger.example/cover.jpg');
 assert.equal(coverCandidates('<script>{"coverUrl":"https:\\/\\/img.example\\/book.webp"}</script>')[0], 'https://img.example/book.webp');
@@ -297,6 +307,11 @@ assert.equal(absoluteImageUrl('/photo/123?o=1', 'https://wikicv.org/truyen/demo'
 assert.equal(absoluteImageUrl('http://127.0.0.1/private.jpg', 'https://example.com/story'), '');
 assert.equal(privateAddress('127.0.0.1'), true);
 assert.equal(privateAddress('8.8.8.8'), false);
+assert.equal(youtubeVideoId('https://www.youtube.com/watch?v=I1JBZ2vXpGE'), 'I1JBZ2vXpGE');
+assert.equal(youtubeVideoId('https://youtu.be/I1JBZ2vXpGE'), 'I1JBZ2vXpGE');
+assert.deepEqual(youtubeVideoIds('{"videoId":"I1JBZ2vXpGE"}'), ['I1JBZ2vXpGE']);
+assert.equal(youtubeThumbnailUrl('I1JBZ2vXpGE'), 'https://i.ytimg.com/vi/I1JBZ2vXpGE/hqdefault.jpg');
+assert.equal(imageSignature(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]), 'image/jpeg'), 'jpeg');
 
 const dropStatusConstraint = migrationSql.indexOf('drop constraint if exists stories_status_check');
 const normalizeStatuses = migrationSql.indexOf('update public.stories');

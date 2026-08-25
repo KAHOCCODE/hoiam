@@ -4,7 +4,10 @@ const { safeUrl } = require('./utils');
 
 const cache = new Map();
 const CACHE_MS = 60 * 60 * 1000;
+const FAILURE_CACHE_MS = 10 * 60 * 1000;
 const MAX_HTML_BYTES = 1_500_000;
+const MAX_IMAGE_PROBE_BYTES = 96 * 1024;
+const BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
 
 function privateIpv4(address) {
   const parts = String(address).split('.').map(Number);
@@ -107,7 +110,7 @@ async function fetchPublicHtml(rawUrl) {
         headers: {
           Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.2',
           'Accept-Language': 'vi,en;q=0.8',
-          'User-Agent': 'Mozilla/5.0 (compatible; HoiAmCoverBot/1.0; +https://hoiam.vercel.app)',
+          'User-Agent': BROWSER_USER_AGENT,
         },
       });
 
@@ -239,18 +242,218 @@ function coverCandidates(html) {
   return [...priority, ...favored, ...secondary];
 }
 
-async function discoverCoverImage(rawUrl) {
-  const key = safeUrl(rawUrl);
-  if (!key) return '';
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.savedAt < CACHE_MS) return cached.value;
+function youtubeVideoId(rawUrl) {
+  const normalized = safeUrl(rawUrl);
+  if (!normalized) return '';
+  const parsed = new URL(normalized);
+  const host = parsed.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+  let candidate = '';
+  if (host === 'youtu.be') candidate = parsed.pathname.split('/').filter(Boolean)[0] || '';
+  else if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtube-nocookie.com') {
+    candidate = parsed.searchParams.get('v') || '';
+    if (!candidate) {
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (['shorts', 'embed', 'live'].includes(parts[0])) candidate = parts[1] || '';
+    }
+  }
+  return /^[\w-]{11}$/.test(candidate) ? candidate : '';
+}
 
-  const { html, pageUrl } = await fetchPublicHtml(key);
-  const value = coverCandidates(html)
-    .map((candidate) => absoluteImageUrl(candidate, pageUrl))
-    .find(Boolean) || '';
-  cache.set(key, { value, savedAt: Date.now() });
-  return value;
+function isYoutubeUrl(rawUrl) {
+  const normalized = safeUrl(rawUrl);
+  if (!normalized) return false;
+  const host = new URL(normalized).hostname.toLowerCase().replace(/^www\.|^m\./, '');
+  return host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtube-nocookie.com';
+}
+
+function youtubeVideoIds(html) {
+  const ids = [];
+  const add = (value) => {
+    if (/^[\w-]{11}$/.test(value) && !ids.includes(value)) ids.push(value);
+  };
+  for (const match of String(html || '').matchAll(/(?:\\?"videoId\\?"|videoId)\s*:\s*\\?"([\w-]{11})\\?"/g)) {
+    add(match[1]);
+    if (ids.length >= 5) break;
+  }
+  return ids;
+}
+
+function youtubeThumbnailUrl(videoId) {
+  return /^[\w-]{11}$/.test(String(videoId || ''))
+    ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    : '';
+}
+
+function imageSignature(buffer, contentType = '') {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return '';
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpeg';
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  const head = buffer.subarray(0, 12).toString('ascii');
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'gif';
+  if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') return 'webp';
+  if (head.startsWith('BM')) return 'bmp';
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp' && /avif|avis/i.test(buffer.subarray(8, 24).toString('ascii'))) return 'avif';
+  const text = buffer.subarray(0, Math.min(buffer.length, 2048)).toString('utf8').trimStart();
+  if (String(contentType).includes('svg') && /^(?:<\?xml[^>]*>\s*)?<svg\b/i.test(text)) return 'svg';
+  return '';
+}
+
+async function readImageProbe(response) {
+  if (!response.body?.getReader) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return buffer.subarray(0, MAX_IMAGE_PROBE_BYTES);
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  while (received < MAX_IMAGE_PROBE_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const chunk = Buffer.from(value);
+    chunks.push(chunk); received += chunk.length;
+  }
+  if (received >= MAX_IMAGE_PROBE_BYTES) await reader.cancel().catch(() => {});
+  return Buffer.concat(chunks, received).subarray(0, MAX_IMAGE_PROBE_BYTES);
+}
+
+async function validateImageUrl(rawUrl, referer = '') {
+  const normalized = safeUrl(rawUrl);
+  if (!normalized) return { valid: false, reason: 'Đường dẫn ảnh không hợp lệ.' };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5500);
+  let current = normalized;
+
+  try {
+    for (let redirect = 0; redirect <= 3; redirect += 1) {
+      current = await assertPublicUrl(current);
+      const headers = {
+        Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        Range: `bytes=0-${MAX_IMAGE_PROBE_BYTES - 1}`,
+        'User-Agent': BROWSER_USER_AGENT,
+      };
+      const safeReferer = safeUrl(referer);
+      if (safeReferer) headers.Referer = safeReferer;
+      const response = await fetch(current, { redirect: 'manual', signal: controller.signal, headers });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location');
+        if (!location) return { valid: false, status: response.status, reason: 'Ảnh chuyển hướng nhưng thiếu địa chỉ đích.' };
+        current = new URL(location, current).toString();
+        continue;
+      }
+      if (!response.ok && response.status !== 206) {
+        return { valid: false, status: response.status, reason: `Ảnh trả về HTTP ${response.status}.` };
+      }
+      const contentType = String(response.headers.get('content-type') || '').toLowerCase().split(';')[0];
+      const probe = await readImageProbe(response);
+      const format = imageSignature(probe, contentType);
+      if (!contentType.startsWith('image/') || !format || probe.length < 512) {
+        return { valid: false, status: response.status, contentType, reason: 'Đường dẫn không trả về một tệp ảnh hợp lệ.' };
+      }
+      return { valid: true, status: response.status, contentType, format, imageUrl: response.url || current };
+    }
+    return { valid: false, reason: 'Ảnh chuyển hướng quá nhiều lần.' };
+  } catch (error) {
+    return {
+      valid: false,
+      reason: error.name === 'AbortError' ? 'Ảnh phản hồi quá chậm.' : error.message || 'Không tải thử được ảnh.',
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function firstValidCandidate(candidates, pageUrl) {
+  const unique = [...new Set(candidates.map((candidate) => absoluteImageUrl(candidate, pageUrl)).filter(Boolean))].slice(0, 6);
+  const deadline = Date.now() + 9000;
+  let lastValidation = null;
+  for (const candidate of unique) {
+    if (Date.now() >= deadline) break;
+    const validation = await validateImageUrl(candidate, pageUrl);
+    if (validation.valid) return { imageUrl: candidate, validation };
+    lastValidation = validation;
+  }
+  return { imageUrl: '', validation: lastValidation, candidateCount: unique.length };
+}
+
+async function discoverYoutubeCover(rawUrl) {
+  const normalized = safeUrl(rawUrl);
+  if (!normalized || !isYoutubeUrl(normalized)) {
+    return { found: false, provider: 'youtube', reason: 'Link YouTube không hợp lệ.' };
+  }
+  const directId = youtubeVideoId(normalized);
+  if (directId) {
+    const imageUrl = youtubeThumbnailUrl(directId);
+    const validation = await validateImageUrl(imageUrl, normalized);
+    return validation.valid
+      ? { found: true, imageUrl, provider: 'youtube', validation, videoId: directId }
+      : { found: false, provider: 'youtube', reason: validation.reason, validation };
+  }
+
+  try {
+    const { html, pageUrl } = await fetchPublicHtml(normalized);
+    const videoThumbnails = youtubeVideoIds(html).map(youtubeThumbnailUrl);
+    const discovered = await firstValidCandidate([...videoThumbnails, ...coverCandidates(html)], pageUrl);
+    return discovered.imageUrl
+      ? { found: true, imageUrl: discovered.imageUrl, provider: 'youtube', validation: discovered.validation }
+      : { found: false, provider: 'youtube', reason: discovered.validation?.reason || 'Playlist chưa cung cấp thumbnail có thể dùng.', validation: discovered.validation };
+  } catch (error) {
+    return { found: false, provider: 'youtube', reason: error.message || 'Không đọc được thumbnail YouTube.' };
+  }
+}
+
+async function discoverSourceCover(rawUrl) {
+  const key = safeUrl(rawUrl);
+  if (!key) return { found: false, provider: 'source', reason: 'Link nguồn không hợp lệ.' };
+  const cacheKey = `source:${key}`;
+  const cached = cache.get(cacheKey);
+  const cacheAge = cached ? Date.now() - cached.savedAt : Infinity;
+  if (cached && cacheAge < (cached.value.found ? CACHE_MS : FAILURE_CACHE_MS)) return cached.value;
+
+  try {
+    if (isYoutubeUrl(key)) {
+      const result = await discoverYoutubeCover(key);
+      cache.set(cacheKey, { value: result, savedAt: Date.now() });
+      return result;
+    }
+    const { html, pageUrl } = await fetchPublicHtml(key);
+    const discovered = await firstValidCandidate(coverCandidates(html), pageUrl);
+    const result = discovered.imageUrl
+      ? { found: true, imageUrl: discovered.imageUrl, provider: 'source', validation: discovered.validation }
+      : { found: false, provider: 'source', reason: discovered.validation?.reason || 'Trang nguồn chưa cung cấp ảnh bìa hợp lệ.', validation: discovered.validation };
+    cache.set(cacheKey, { value: result, savedAt: Date.now() });
+    return result;
+  } catch (error) {
+    const result = { found: false, provider: 'source', reason: error.message || 'Không đọc được website nguồn.' };
+    cache.set(cacheKey, { value: result, savedAt: Date.now() });
+    return result;
+  }
+}
+
+async function discoverStoryCover({ sourceUrl = '', youtubeUrl = '' } = {}) {
+  const attempts = [];
+  const youtube = safeUrl(youtubeUrl);
+  const source = safeUrl(sourceUrl);
+  if (youtube) {
+    const result = await discoverYoutubeCover(youtube);
+    attempts.push(result);
+    if (result.found) return { ...result, attempts };
+  }
+  if (source) {
+    const result = await discoverSourceCover(source);
+    attempts.push(result);
+    if (result.found) return { ...result, attempts };
+  }
+  return {
+    found: false,
+    provider: youtube ? 'youtube' : 'source',
+    reason: attempts.map((item) => item.reason).filter(Boolean).join(' · ') || 'Truyện chưa có link để tìm ảnh bìa.',
+    attempts,
+  };
+}
+
+async function discoverCoverImage(rawUrl) {
+  const result = await discoverSourceCover(rawUrl);
+  return result.imageUrl || '';
 }
 
 module.exports = {
@@ -258,5 +461,12 @@ module.exports = {
   assertPublicUrl,
   coverCandidates,
   absoluteImageUrl,
+  youtubeVideoId,
+  youtubeVideoIds,
+  youtubeThumbnailUrl,
+  imageSignature,
+  validateImageUrl,
+  discoverYoutubeCover,
+  discoverStoryCover,
   discoverCoverImage,
 };

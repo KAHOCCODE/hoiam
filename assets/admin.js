@@ -434,7 +434,7 @@ function renderStories() {
   const host = $('#storyTable'); host.replaceChildren();
   const stories = storyFilters();
   $('#storyResultCount').textContent = number.format(stories.length);
-  const missingCovers = state.stories.filter((story) => !story.deletedat && story.linkstory && !story.thumbnail_url).length;
+  const missingCovers = state.stories.filter((story) => !story.deletedat && (story.youtubelink || story.linkstory) && !story.thumbnail_url).length;
   $('#missingCoverCount').textContent = number.format(missingCovers);
   $('#scanStoryCovers').disabled = !missingCovers;
   const activeFilters = [];
@@ -615,21 +615,27 @@ async function checkSource() {
 async function findStoryCover(silent = false) {
   const form = $('#storyEditForm'); const button = $('#findStoryCoverButton');
   const sourceUrl = safeUrl(form?.elements.linkstory.value);
-  if (!sourceUrl) {
-    if (!silent) toast('Truyện chưa có link nguồn hợp lệ.', 'warning');
+  const youtubeUrl = safeUrl(form?.elements.youtubelink.value);
+  if (!sourceUrl && !youtubeUrl) {
+    if (!silent) toast('Truyện chưa có link nguồn hoặc YouTube hợp lệ.', 'warning');
     return '';
   }
   if (button?.disabled) return '';
   try {
     if (button) { button.disabled = true; button.classList.add('loading'); }
-    const payload = await request('/admin/cover-image', { method: 'POST', body: JSON.stringify({ url: sourceUrl }) });
+    const payload = await request('/admin/cover-image', {
+      method: 'POST',
+      body: JSON.stringify({ url: sourceUrl, youtube_url: youtubeUrl }),
+    });
     const imageUrl = safeUrl(payload.image_url);
     if (!imageUrl) throw new Error(payload.reason || 'Trang nguồn không có ảnh bìa phù hợp.');
     form.elements.thumbnail_url.value = imageUrl;
     form.elements.thumbnail_url.dispatchEvent(new Event('input', { bubbles: true }));
     refreshImagePreviews('#storyThumbnailPreview');
     markStoryDirty();
-    if (!silent) toast('Đã lấy ảnh bìa từ trang nguồn.');
+    if (!silent) toast(payload.provider === 'youtube'
+      ? 'Thumbnail YouTube hợp lệ và đã được chọn.'
+      : 'Ảnh bìa từ nguồn hợp lệ và đã được chọn.');
     return imageUrl;
   } catch (error) {
     if (!silent) toast(error.message, error.status === 404 ? 'info' : 'warning');
@@ -639,19 +645,55 @@ async function findStoryCover(silent = false) {
   }
 }
 
+function showCoverScanReport(results) {
+  const valid = results.filter((item) => item.found);
+  const invalid = results.filter((item) => !item.found);
+  if (!window.Swal) {
+    return window.alert(`Rà ảnh bìa hoàn tất: ${valid.length} hợp lệ, ${invalid.length} chưa tìm thấy.`);
+  }
+  const report = document.createElement('div'); report.className = 'cover-scan-report';
+  const summary = document.createElement('div'); summary.className = 'cover-scan-summary';
+  const good = document.createElement('span'); good.className = 'ok'; good.innerHTML = `<i class="fa-solid fa-circle-check"></i><b>${number.format(valid.length)}</b> bìa hợp lệ`;
+  const bad = document.createElement('span'); bad.className = 'warn'; bad.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><b>${number.format(invalid.length)}</b> cần xem lại`;
+  summary.append(good, bad); report.append(summary);
+  const list = document.createElement('div'); list.className = 'cover-scan-list';
+  [...invalid, ...valid].forEach((item) => {
+    const row = document.createElement('div'); row.className = `cover-scan-row ${item.found ? 'ok' : 'warn'}`;
+    const symbol = document.createElement('i'); symbol.className = `fa-solid fa-${item.found ? 'circle-check' : 'circle-exclamation'}`;
+    const copy = document.createElement('div');
+    const title = document.createElement('strong'); title.textContent = item.story.title;
+    const detail = document.createElement('small');
+    detail.textContent = item.found
+      ? `${item.provider === 'youtube' ? 'Thumbnail YouTube' : 'Ảnh từ nguồn'} · đã tải thử hợp lệ`
+      : item.reason || 'Không tìm thấy ảnh có thể dùng';
+    copy.append(title, detail); row.append(symbol, copy); list.append(row);
+  });
+  report.append(list);
+  return Swal.fire({
+    target: adminAlertTarget(),
+    title: 'Kết quả rà ảnh bìa',
+    html: report,
+    icon: invalid.length ? 'info' : 'success',
+    confirmButtonText: 'Đã xem',
+    width: 720,
+    customClass: { popup: 'cosmic-swal cover-scan-swal' },
+  });
+}
+
 async function scanMissingStoryCovers() {
-  const queue = state.stories.filter((story) => !story.deletedat && story.linkstory && !story.thumbnail_url);
+  const queue = state.stories.filter((story) => !story.deletedat && (story.youtubelink || story.linkstory) && !story.thumbnail_url);
   if (!queue.length) return toast('Tất cả truyện có thể nhận diện đều đã có ảnh bìa.', 'info');
   const accepted = await confirmAction(
     `Rà ${number.format(queue.length)} truyện chưa có ảnh?`,
-    'Hệ thống sẽ đọc lần lượt các website nguồn và lưu ngay ảnh tìm được. Có thể đóng rồi chạy tiếp nếu chưa hoàn tất.',
+    'Truyện có YouTube sẽ ưu tiên thumbnail video hoặc playlist. Mọi ảnh đều được tải thử trước khi lưu.',
     'Bắt đầu rà',
     'question'
   );
   if (!accepted) return;
 
   const button = $('#scanStoryCovers'); const label = $('span', button);
-  let cursor = 0; let finished = 0; let found = 0; let notFound = 0;
+  let cursor = 0; let finished = 0;
+  const results = [];
   button.disabled = true; button.classList.add('loading');
 
   async function worker() {
@@ -660,15 +702,19 @@ async function scanMissingStoryCovers() {
       try {
         const payload = await request('/admin/cover-image', {
           method: 'POST',
-          body: JSON.stringify({ url: story.linkstory, story_id: story.id }),
+          body: JSON.stringify({ url: story.linkstory, youtube_url: story.youtubelink, story_id: story.id }),
         });
         if (payload.story) {
           const normalized = normalizeStory(payload.story);
           const index = state.stories.findIndex((item) => item.id === normalized.id);
           if (index >= 0) state.stories[index] = normalized;
-          found += 1;
-        } else notFound += 1;
-      } catch { notFound += 1; }
+          results.push({ story, found: true, provider: payload.provider, imageUrl: payload.image_url });
+        } else {
+          results.push({ story, found: false, reason: payload.reason });
+        }
+      } catch (error) {
+        results.push({ story, found: false, reason: error.message });
+      }
       finished += 1;
       label.textContent = `Đang rà ${number.format(finished)}/${number.format(queue.length)}`;
     }
@@ -677,10 +723,10 @@ async function scanMissingStoryCovers() {
   try {
     await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
     renderStorySourceOptions(); renderDashboard(); renderStories(); renderSources();
-    toast(`Đã thêm ${number.format(found)} ảnh bìa${notFound ? ` · ${number.format(notFound)} trang chưa tìm thấy ảnh` : ''}.`, found ? 'success' : 'info');
+    await showCoverScanReport(results);
   } finally {
     label.textContent = 'Rà ảnh bìa'; button.classList.remove('loading');
-    button.disabled = !state.stories.some((story) => !story.deletedat && story.linkstory && !story.thumbnail_url);
+    button.disabled = !state.stories.some((story) => !story.deletedat && (story.youtubelink || story.linkstory) && !story.thumbnail_url);
   }
 }
 
@@ -984,6 +1030,9 @@ function bindEvents() {
   $('#storyEditForm').addEventListener('change', markStoryDirty);
   $('#editLinkStory').addEventListener('input', updateDrawerSourceAction);
   $('#editLinkStory').addEventListener('change', () => {
+    if (!safeUrl($('#storyEditForm').elements.thumbnail_url.value)) findStoryCover(true);
+  });
+  $('#storyEditForm [name="youtubelink"]').addEventListener('change', () => {
     if (!safeUrl($('#storyEditForm').elements.thumbnail_url.value)) findStoryCover(true);
   });
   $('#drawerOpenSource').addEventListener('click', (event) => { if (event.currentTarget.classList.contains('disabled')) event.preventDefault(); });
