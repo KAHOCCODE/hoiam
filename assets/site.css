@@ -701,3 +701,98 @@ img { max-width: 100%; display: block; }
   }
   .detail-body > .badge-row { padding-right: 42px; }
 }
+
+/* Public listening room */
+:root {
+  --room-bg: #182623;
+  --room-card: #21332e;
+  --paper: #f6eedc;
+  --leaf: #c6d9aa;
+  --muted: #c2c9be;
+  --dim: #a6b4aa;
+  --line: #46554d;
+  --violet-2: #d1dcb8;
+}
+body { background: var(--room-bg); }
+.galaxy { display: none; }
+.site-header, .footer { background: #16231f; border-color: var(--line); }
+.brand-orbit { color: var(--room-bg); background: var(--leaf); box-shadow: none; border-radius: 12px; }
+.brand-orbit::after, .desktop-nav a[aria-current]::after { content: none; }
+.desktop-nav a i, .mobile-nav a i { color: #b6c6ae; }
+.desktop-nav a[aria-current], .mobile-nav a[aria-current] {
+  color: var(--paper); background: #304339; border-color: #4c6153; box-shadow: none;
+}
+.desktop-nav a[aria-current] i { filter: none; }
+.button-primary, .button-primary:hover {
+  color: #182623; background: var(--leaf); box-shadow: none;
+}
+.button-primary:hover { background: #deebca; }
+.listening-room {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center; gap: 24px;
+  margin-top: 26px; padding: clamp(32px, 5vw, 68px);
+  border-radius: 6px; color: #24372e; background: var(--paper);
+}
+.room-intro h1 {
+  margin: 0; font: 700 clamp(3rem, 5.3vw, 5.1rem)/1.12 "Playfair Display", Georgia, serif;
+  letter-spacing: -.05em;
+}
+.room-intro h1 em { color: #8d4731; font-weight: inherit; }
+.room-intro p { max-width: 46ch; margin: 18px 0 0; color: #49584c; }
+.room-intro .button { border-radius: 7px; }
+.room-intro .button-primary { background: #294b39; color: #fff; }
+.room-intro .button-primary:hover { background: #1c382a; }
+.room-suggest { background: transparent; color: #294b39; border-color: #9da491; }
+.room-suggest:hover { background: #e8e4d3; }
+.record-sleeve { width: min(100%, 365px); aspect-ratio: 1.42; position: relative; justify-self: center; transform: rotate(-5deg); }
+.vinyl-record {
+  position: absolute; height: 95%; aspect-ratio: 1; right: 0; top: 2.5%;
+  border-radius: 50%; border: 4px solid #172923;
+  background: repeating-radial-gradient(circle, #26382e 0 2px, #172923 3px 4px);
+}
+.sleeve-art {
+  position: absolute; inset: 0 auto 0 0; aspect-ratio: 1; overflow: hidden;
+  border: 7px solid #e9d2a9; background: #ad6042;
+  box-shadow: 2px 6px 12px #24372e30;
+}
+.sleeve-art::before {
+  content: ""; position: absolute; inset: 9%; border: 1px solid #f1d19f;
+  border-radius: 50% 50% 0 0; background: #d9ab76;
+}
+.sleeve-art .echo-mascot-image {
+  position: absolute; inset: 5% 0 0; margin: auto; width: 86%; height: 95%;
+  transform: none; animation: none; filter: none; object-fit: contain;
+}
+.section { padding-block: clamp(24px, 3vw, 42px); }
+.section-head h2 { color: var(--paper); font-size: clamp(1.55rem, 3vw, 2.35rem); }
+.section-icon { color: var(--leaf); border-color: var(--line); background: transparent; box-shadow: none; }
+.top-card, .story-card, .airing-card, .completed-card, .quick-card {
+  background: var(--room-card); border-color: var(--line); box-shadow: none; border-radius: 12px;
+}
+.story-card:hover, .top-card:hover, .quick-card:hover { background: #293c34; border-color: #8c9f88; box-shadow: none; }
+.rank-1 { animation: none; }
+.top-card::before { content: none; }
+.top-cover, .airing-visual { background-color: #32463a; }
+.story-card h3, .top-card h3, .airing-copy h3 { font: 700 1.16rem/1.45 "Playfair Display", Georgia, serif; color: var(--paper); }
+.story-note, .top-note { font-size: .82rem; color: var(--muted); }
+.library-panel .filters, .library-switch { background: #14211b; box-shadow: none; }
+.library-panel .filters input, .library-panel .filters select { font-size: .85rem; background: #26372e; }
+.library-tab { min-height: 44px; }
+.library-switch .library-tab.is-active { background: var(--leaf); color: #1e3224; box-shadow: none; }
+.library-switch .library-tab.is-active > i, .library-switch .library-tab.is-active > b { color: #253d2d; }
+.library-switch .library-tab.is-active > b { background: #afc498; }
+:where(a, button, input, select, summary):focus-visible { outline: 3px solid #dbae60; outline-offset: 2px; }
+@media (max-width: 720px) {
+  .listening-room { grid-template-columns: 1fr; gap: 0; padding: 28px 20px; margin-top: 14px; }
+  .room-intro h1 { font-size: clamp(2.1rem, 7.6vw, 3.3rem); max-width: 70%; }
+  .room-intro p { margin-top: 16px; }
+  .record-sleeve { position: absolute; right: 3%; top: 24px; width: 25%; }
+  .hero-actions { margin-top: 18px; gap: 8px; }
+  .room-intro .button { padding-inline: 12px; }
+  .library-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .library-tab { min-width: 0; justify-content: start; }
+  .library-tab b { margin-left: auto; }
+  .library-filter-tools > button, .button.compact { min-height: 44px; }
+  .library-panel .filters input, .library-panel .filters select { font-size: 1rem; }
+}

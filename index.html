@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#08091a">
+  <meta name="theme-color" content="#182623">
   <meta name="description" content="Đề xuất, bình chọn và theo dõi các truyện đam mỹ được cộng đồng Hồi Âm Đam Mỹ lựa chọn để lên sóng YouTube.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta name="google-adsense-account" content="ca-pub-6051983418402912">
@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
   <link href="/assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="/assets/vendor/sweetalert2.min.css">
-  <link rel="stylesheet" href="/assets/site.css?v=06132">
+  <link rel="stylesheet" href="/assets/site.css?v=reading-room">
   <script src="/assets/vendor/sweetalert2.all.min.js" defer></script>
   <script src="/assets/app.js?v=06132" defer></script>
   <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
@@ -28,52 +28,49 @@
 </head>
 <body data-page="home">
   <a class="skip-link" href="#mainContent">Đi đến nội dung</a>
-  <div class="galaxy" aria-hidden="true"><span class="nebula nebula-a"></span><span class="nebula nebula-b"></span><span class="shooting-star"></span></div>
 
   <header class="site-header">
     <div class="shell nav-row">
       <a class="brand" href="/" aria-label="Hồi Âm Đam Mỹ">
         <span class="brand-orbit"><i class="fa-solid fa-headphones-simple"></i></span>
-        <span><strong data-channel-name>Hồi Âm Đam Mỹ</strong><small>Vũ trụ đề xuất truyện</small></span>
+        <span><strong data-channel-name>Hồi Âm Đam Mỹ</strong><small>Cộng đồng nghe truyện</small></span>
       </a>
       <nav class="desktop-nav" aria-label="Điều hướng chính">
         <a class="nav-trending" data-nav-section="trending" href="#trending"><i class="fa-solid fa-ranking-star"></i><span>Thịnh hành</span></a><a class="nav-airing" data-nav-section="airing" href="#airing"><i class="fa-solid fa-tower-broadcast"></i><span>Lên sóng</span></a><a class="nav-library" data-nav-section="library" href="#library"><i class="fa-solid fa-book-open-reader"></i><span>Kho truyện</span></a>
-        <a class="nav-completed" href="/completed.html"><i class="fa-solid fa-circle-check"></i><span>Đã hoàn thành</span></a><a class="nav-guide" href="/guide.html"><i class="fa-solid fa-compass"></i><span>Hướng dẫn</span></a><a class="nav-about" href="/about.html"><i class="fa-solid fa-address-card"></i><span>About Me</span></a>
+        <a class="nav-completed" href="/completed.html"><i class="fa-solid fa-circle-check"></i><span>Đã hoàn thành</span></a><a class="nav-guide" href="/guide.html"><i class="fa-solid fa-compass"></i><span>Hướng dẫn</span></a><a class="nav-about" href="/about.html"><i class="fa-solid fa-address-card"></i><span>Giới thiệu</span></a>
       </nav>
       <div class="nav-actions">
         <button class="icon-button mobile-only" id="menuButton" type="button" aria-label="Mở menu" aria-expanded="false"><i class="fa-solid fa-bars-staggered"></i></button>
-        <button class="button button-primary compact" data-open-suggestion type="button"><i class="fa-solid fa-wand-magic-sparkles"></i> Đề xuất</button>
+        <button class="button button-primary compact" data-open-suggestion type="button"><i class="fa-solid fa-pen-nib"></i> Đề xuất</button>
       </div>
     </div>
     <nav id="mobileNav" class="mobile-nav shell" aria-label="Điều hướng điện thoại" hidden>
       <a class="nav-trending" data-nav-section="trending" href="#trending"><i class="fa-solid fa-ranking-star"></i><span>Thịnh hành</span></a><a class="nav-airing" data-nav-section="airing" href="#airing"><i class="fa-solid fa-tower-broadcast"></i><span>Lên sóng</span></a><a class="nav-library" data-nav-section="library" href="#library"><i class="fa-solid fa-book-open-reader"></i><span>Kho truyện</span></a>
-      <a class="nav-completed" href="/completed.html"><i class="fa-solid fa-circle-check"></i><span>Đã hoàn thành</span></a><a class="nav-guide" href="/guide.html"><i class="fa-solid fa-compass"></i><span>Hướng dẫn</span></a><a class="nav-about" href="/about.html"><i class="fa-solid fa-address-card"></i><span>About Me</span></a>
+      <a class="nav-completed" href="/completed.html"><i class="fa-solid fa-circle-check"></i><span>Đã hoàn thành</span></a><a class="nav-guide" href="/guide.html"><i class="fa-solid fa-compass"></i><span>Hướng dẫn</span></a><a class="nav-about" href="/about.html"><i class="fa-solid fa-address-card"></i><span>Giới thiệu</span></a>
     </nav>
   </header>
 
   <div id="announcementHost" class="announcement-host shell" aria-live="polite"></div>
 
   <main id="mainContent">
-    <section class="hero shell">
-      <div class="hero-copy">
-        <span class="eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> Cộng đồng Hồi Âm</span>
-        <h1>Câu chuyện tiếp theo,<br><em>mình cùng chọn.</em></h1>
+    <section class="listening-room shell">
+      <div class="room-intro">
+        <h1>Hôm nay mình<br><em>nghe truyện gì?</em></h1>
         <p data-channel-tagline>Nơi cộng đồng cùng chọn câu chuyện tiếp theo.</p>
         <div class="hero-actions">
-          <button class="button button-primary" data-open-suggestion type="button"><i class="fa-solid fa-paper-plane"></i> Gửi đề xuất</button>
-          <a class="button button-ghost" href="#library"><i class="fa-solid fa-book-open"></i> Xem kho truyện</a>
+          <a class="button button-primary" href="#library">Chọn truyện để bình chọn <i class="fa-solid fa-arrow-down"></i></a>
+          <button class="button room-suggest" data-open-suggestion type="button"><i class="fa-solid fa-pen-nib"></i> Gửi đề xuất</button>
         </div>
       </div>
-      <div class="hero-emblem" aria-hidden="true">
-        <span class="echo-orbit echo-orbit-one"></span><span class="echo-orbit echo-orbit-two"></span>
-        <span class="echo-hole"></span>
-        <img class="echo-mascot-image" src="/assets/images/hoi-hoi.webp" alt="" width="481" height="720">
+      <div class="record-sleeve" aria-hidden="true">
+        <div class="vinyl-record"></div>
+        <div class="sleeve-art"><img class="echo-mascot-image" src="/assets/images/hoi-hoi.webp" alt="" width="481" height="720"></div>
       </div>
     </section>
 
     <section id="trending" class="section shell">
       <div class="section-head">
-        <div class="section-title"><span class="section-icon icon-gold"><i class="fa-solid fa-ranking-star"></i></span><div><span class="eyebrow">Bảng xếp hạng</span><h2>Top 3 thịnh hành</h2></div></div>
+        <div class="section-title"><span class="section-icon icon-gold"><i class="fa-solid fa-ranking-star"></i></span><div><h2>Truyện được bình chọn nhiều nhất</h2></div></div>
       </div>
       <div id="topStories" class="top-grid" aria-live="polite">
         <article class="skeleton"></article><article class="skeleton"></article><article class="skeleton"></article>
@@ -105,14 +102,14 @@
             <b id="selectedStoryCount">0</b>
           </button>
           <button class="library-tab" type="button" role="tab" aria-selected="false" aria-controls="storyGrid" data-library-view="voted">
-            <i class="fa-solid fa-heart-circle-check"></i><span>Đã vote</span><b id="votedStoryCount">0</b>
+            <i class="fa-solid fa-heart-circle-check"></i><span>Đã bình chọn</span><b id="votedStoryCount">0</b>
           </button>
           <button class="library-tab" type="button" role="tab" aria-selected="false" aria-controls="storyGrid" data-library-view="recent">
             <i class="fa-solid fa-clock-rotate-left"></i><span>Gần đây</span><b id="recentStoryCount">0</b>
           </button>
         </div>
         <div id="libraryFilters" class="filters" role="search">
-          <label class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="searchInput" type="search" placeholder="Tìm tên, từ gần đúng hoặc link nguồn…" autocomplete="off" aria-label="Tìm truyện theo tên, từ gần đúng hoặc đường dẫn nguồn"></label>
+          <label class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="searchInput" type="search" placeholder="Nhập tên truyện hoặc dán link nguồn…" autocomplete="off" aria-label="Tìm truyện theo tên, từ gần đúng hoặc đường dẫn nguồn"></label>
           <label class="filter-select filter-advanced"><i class="fa-solid fa-file-lines"></i><span class="sr-only">Loại bản</span><select id="versionFilter"><option value="all">Mọi loại bản</option><option value="Convert">Convert</option><option value="Edit">Edit</option></select></label>
           <label class="filter-select filter-advanced"><i class="fa-solid fa-link"></i><span class="sr-only">Nguồn</span><select id="sourceFilter"><option value="all">Mọi nguồn</option></select></label>
           <label class="filter-select"><i class="fa-solid fa-arrow-down-wide-short"></i><span class="sr-only">Sắp xếp</span><select id="sortSelect"><option value="votes-desc">Vote cao → thấp</option><option value="votes-asc">Vote thấp → cao</option><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="title">Tên A → Z</option></select></label>
@@ -136,14 +133,14 @@
   </main>
 
   <footer class="footer">
-    <div class="shell footer-row"><span>© 2026 <span data-channel-name>Hồi Âm Đam Mỹ</span></span><div><a href="/guide.html">Hướng dẫn</a><a href="/about.html">About Me</a><a href="/privacy.html">Quyền riêng tư</a><a href="/terms.html">Điều khoản</a><a href="/admin.html" aria-label="Admin"><i class="fa-solid fa-gear"></i></a></div></div>
+    <div class="shell footer-row"><span>© 2026 <span data-channel-name>Hồi Âm Đam Mỹ</span></span><div><a href="/guide.html">Hướng dẫn</a><a href="/about.html">Giới thiệu</a><a href="/privacy.html">Quyền riêng tư</a><a href="/terms.html">Điều khoản</a><a href="/admin.html" aria-label="Admin"><i class="fa-solid fa-gear"></i></a></div></div>
   </footer>
 
   <dialog id="storyDialog" class="modal modal-story" aria-labelledby="storyDialogTitle"><article class="modal-card detail-card"><button class="modal-close" data-close-dialog type="button" aria-label="Đóng cửa sổ"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><div id="storyDialogContent" class="story-dialog-content"></div></article></dialog>
 
   <dialog id="suggestionDialog" class="modal modal-form" aria-labelledby="suggestionDialogTitle">
     <article class="modal-card form-card suggestion-card"><button class="modal-close" data-close-dialog type="button" aria-label="Đóng cửa sổ"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-      <div class="modal-heading"><span class="modal-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div><span class="eyebrow">Cộng đồng đề xuất</span><h2 id="suggestionDialogTitle">Gửi truyện mới</h2><p class="modal-description">Chia sẻ một truyện bạn muốn nghe trên kênh.</p></div></div>
+      <div class="modal-heading"><span class="modal-icon"><i class="fa-solid fa-pen-nib"></i></span><div><span class="eyebrow">Cộng đồng đề xuất</span><h2 id="suggestionDialogTitle">Gửi truyện mới</h2><p class="modal-description">Chia sẻ một truyện bạn muốn nghe trên kênh.</p></div></div>
       <button id="suggestionHelp" class="help-banner" type="button" aria-expanded="false" aria-controls="suggestionHelpPanel"><i class="fa-solid fa-circle-question"></i><span><strong>Cần xem trước khi gửi?</strong><small>Mở hướng dẫn ngắn</small></span><i class="fa-solid fa-chevron-down help-chevron"></i></button>
       <div id="suggestionHelpPanel" class="inline-help" hidden>
         <div><i class="fa-solid fa-circle-check"></i><span><strong>Chọn truyện đã hoàn thành</strong><small>Ưu tiên truyện FULL để kênh có thể chuẩn bị trọn bộ.</small></span></div>
